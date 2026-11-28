@@ -1,5 +1,6 @@
 ///|
 /// Observable state of one task managed by `VmScheduler`.
+#derive(Eq, Debug)
 pub(all) enum VmScheduledTaskStatus {
   ScheduledReady
   ScheduledWaitingForHost
@@ -8,7 +9,7 @@ pub(all) enum VmScheduledTaskStatus {
   ScheduledCompleted
   ScheduledFailed
   ScheduledCancelled
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend VmScheduledTaskStatus with Eq::{equal, not_equal}

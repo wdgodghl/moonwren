@@ -1,9 +1,10 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum UnaryOperator {
   Negate
   LogicalNot
   BitwiseNot
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend UnaryOperator with Eq::{equal, not_equal}
@@ -12,6 +13,7 @@ pub extend UnaryOperator with Eq::{equal, not_equal}
 pub extend UnaryOperator with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum BinaryOperator {
   Add
   Subtract
@@ -34,7 +36,7 @@ pub(all) enum BinaryOperator {
   InclusiveRange
   ExclusiveRange
   IsType
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend BinaryOperator with Eq::{equal, not_equal}
@@ -44,6 +46,7 @@ pub extend BinaryOperator with Debug::{to_repr}
 
 ///|
 /// Expression tree retained independently from the parser and evaluator.
+#derive(Eq, Debug)
 pub(all) enum Expr {
   Literal(Value, SourceSpan)
   Variable(String, SourceSpan)
@@ -73,13 +76,13 @@ pub(all) enum Expr {
     String,
     Value,
     Int32,
-    SourceSpan
+    SourceSpan,
   )
   Unary(UnaryOperator, Expr, SourceSpan)
   Binary(Expr, BinaryOperator, Expr, SourceSpan)
   Conditional(Expr, Expr, Expr, SourceSpan)
   Grouping(Expr, SourceSpan)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend Expr with Eq::{equal, not_equal}
@@ -117,10 +120,11 @@ pub fn Expr::span(self : Expr) -> SourceSpan {
 
 ///|
 /// One key-value expression pair retained by a map literal.
+#derive(Eq, Debug)
 pub(all) struct MapEntryExpr {
   key : Expr
   value : Expr
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend MapEntryExpr with Eq::{equal, not_equal}
@@ -130,6 +134,7 @@ pub extend MapEntryExpr with Debug::{to_repr}
 
 ///|
 /// Statements for the first executable subset of the language.
+#derive(Eq, Debug)
 pub(all) enum Stmt {
   ExpressionStatement(Expr, SourceSpan)
   VariableStatement(String, Expr?, SourceSpan)
@@ -147,9 +152,9 @@ pub(all) enum Stmt {
     Array[MethodDecl],
     Array[AttributeDecl],
     Bool,
-    SourceSpan
+    SourceSpan,
   )
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend Stmt with Eq::{equal, not_equal}
@@ -176,10 +181,11 @@ pub fn Stmt::span(self : Stmt) -> SourceSpan {
 
 ///|
 /// One explicitly imported top-level name and its optional local alias.
+#derive(Eq, Debug)
 pub(all) struct ImportBinding {
   name : String
   local_name : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ImportBinding with Eq::{equal, not_equal}
@@ -189,6 +195,7 @@ pub extend ImportBinding with Debug::{to_repr}
 
 ///|
 /// One instance method, getter, or constructor declared in a class body.
+#derive(Eq, Debug)
 pub(all) struct MethodDecl {
   name : String
   parameters : Array[String]
@@ -199,7 +206,7 @@ pub(all) struct MethodDecl {
   is_foreign : Bool
   attributes : Array[AttributeDecl]
   span : SourceSpan
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend MethodDecl with Eq::{equal, not_equal}
@@ -209,11 +216,12 @@ pub extend MethodDecl with Debug::{to_repr}
 
 ///|
 /// One runtime attribute attached to a class or method declaration.
+#derive(Eq, Debug)
 pub(all) struct AttributeDecl {
   group : String?
   key : String
   value : Value
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend AttributeDecl with Eq::{equal, not_equal}

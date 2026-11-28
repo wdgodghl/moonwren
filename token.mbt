@@ -1,5 +1,6 @@
 ///|
 /// All punctuation, operators, literals, and reserved words recognized by Wren.
+#derive(Eq, Debug)
 pub(all) enum TokenKind {
   LeftParen
   RightParen
@@ -63,7 +64,7 @@ pub(all) enum TokenKind {
   VarKeyword
   WhileKeyword
   Eof
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend TokenKind with Eq::{equal, not_equal}

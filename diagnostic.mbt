@@ -1,11 +1,12 @@
 ///|
 /// Phase that reported a diagnostic.
+#derive(Eq, Debug)
 pub(all) enum DiagnosticPhase {
   Scan
   Parse
   Resolve
   Runtime
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend DiagnosticPhase with Eq::{equal, not_equal}
@@ -15,6 +16,7 @@ pub extend DiagnosticPhase with Debug::{to_repr}
 
 ///|
 /// Stable category for programmatic handling of failures.
+#derive(Eq, Debug)
 pub(all) enum DiagnosticCode {
   UnexpectedCharacter
   UnterminatedString
@@ -51,7 +53,7 @@ pub(all) enum DiagnosticCode {
   FiberAborted
   DebugTerminated
   UnsupportedFeature
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend DiagnosticCode with Eq::{equal, not_equal}
@@ -72,11 +74,12 @@ pub(all) struct Diagnostic {
 
 ///|
 /// One caller location retained while an error unwinds through the runtime.
+#derive(Eq, Debug)
 pub(all) struct CallFrame {
   callable : String
   source_name : String
   span : SourceSpan
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend CallFrame with Eq::{equal, not_equal}

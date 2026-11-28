@@ -1,9 +1,10 @@
 ///|
 /// Result returned by an embedding application's module loader.
+#derive(Eq, Debug)
 pub(all) enum ModuleLoadResult {
   ModuleLoaded(String, String)
   ModuleLoadFailed(String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ModuleLoadResult with Eq::{equal, not_equal}
@@ -13,10 +14,11 @@ pub extend ModuleLoadResult with Debug::{to_repr}
 
 ///|
 /// Named source used by the in-memory multi-module convenience API.
+#derive(Eq, Debug)
 pub(all) struct ModuleSource {
   name : String
   source : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ModuleSource with Eq::{equal, not_equal}

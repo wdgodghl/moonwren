@@ -12,6 +12,7 @@ priv struct Resolver {
   mut in_constructor : Bool
   mut in_foreign_class : Bool
   mut local_count : Int32
+  mut method_scope_start : Int32
 }
 
 ///|
@@ -58,6 +59,7 @@ fn Resolver::new(statements : Array[Stmt]) -> Resolver {
     in_constructor: false,
     in_foreign_class: false,
     local_count: 0,
+    method_scope_start: -1,
   }
 }
 
@@ -85,7 +87,12 @@ fn Resolver::pop_scope(self : Resolver) -> Unit {
 fn Resolver::is_declared(self : Resolver, name : String) -> Bool {
   let mut index = self.scopes.length() - 1
   while index >= 0 {
-    if string_array_contains(self.scopes[index], name) {
+    if (
+        self.method_scope_start < 0 ||
+        index == 0 ||
+        index >= self.method_scope_start
+      ) &&
+      string_array_contains(self.scopes[index], name) {
       return true
     }
     index = index - 1
@@ -174,7 +181,7 @@ fn Resolver::resolve_variable(
     }
     return
   }
-  if self.class_depth > 0 {
+  if self.class_depth > 0 && !starts_with_uppercase(name) {
     return
   }
   self.report(UndefinedVariable, "undefined variable '\{name}'", span)
@@ -369,6 +376,8 @@ fn Resolver::resolve_method(self : Resolver, declaration : MethodDecl) -> Unit {
   let saved_static = self.in_static_method
   let saved_constructor = self.in_constructor
   let saved_local_count = self.local_count
+  let saved_method_scope_start = self.method_scope_start
+  self.method_scope_start = self.scopes.length()
   self.function_depth = self.function_depth + 1
   self.loop_depth = 0
   self.in_static_method = declaration.is_static
@@ -387,6 +396,7 @@ fn Resolver::resolve_method(self : Resolver, declaration : MethodDecl) -> Unit {
   self.in_static_method = saved_static
   self.in_constructor = saved_constructor
   self.local_count = saved_local_count
+  self.method_scope_start = saved_method_scope_start
 }
 
 ///|

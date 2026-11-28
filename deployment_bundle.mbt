@@ -103,12 +103,13 @@ fn rotate_right(value : UInt32, count : Int32) -> UInt32 {
 /// Metadata for one source that was validated by the hybrid compiler before
 /// packaging. It deliberately describes, rather than serializes, the current
 /// in-memory instruction format so bundles remain portable across targets.
+#derive(Eq, Debug)
 pub(all) struct CompiledModuleMetadata {
   name : String
   source_sha256 : String
   instruction_count : Int32
   semantic_instruction_count : Int32
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend CompiledModuleMetadata with Eq::{equal, not_equal}

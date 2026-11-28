@@ -23,7 +23,7 @@ test "parser handles primitive literals" {
           @moonwren.Literal(@moonwren.BoolValue(true), _),
           @moonwren.Literal(@moonwren.StringValue("yes"), _),
           @moonwren.Literal(@moonwren.NullValue, _),
-          _
+          _,
         ) => ()
         _ => fail("expected conditional literals")
       }
@@ -40,7 +40,7 @@ test "parser supports hexadecimal and exponent numbers" {
           @moonwren.Literal(@moonwren.NumberValue(left), _),
           @moonwren.Add,
           @moonwren.Literal(@moonwren.NumberValue(right), _),
-          _
+          _,
         ) => {
           assert_eq(left, 16.0)
           assert_eq(right, 250.0)
@@ -55,13 +55,13 @@ test "parser supports hexadecimal and exponent numbers" {
 test "parser normalizes source line endings inside string literals" {
   match @moonwren.parse_expression("\"first\r\nsecond\rthird\"") {
     @moonwren.ExpressionParsed(
-      @moonwren.Literal(@moonwren.StringValue(value), _)
+      @moonwren.Literal(@moonwren.StringValue(value), _),
     ) => assert_eq(value, "first\nsecond\nthird")
     _ => fail("regular String should normalize source newlines")
   }
   match @moonwren.parse_expression("\"\"\"\r\nfirst\r\nsecond\r\n\"\"\"") {
     @moonwren.ExpressionParsed(
-      @moonwren.Literal(@moonwren.StringValue(value), _)
+      @moonwren.Literal(@moonwren.StringValue(value), _),
     ) => assert_eq(value, "first\nsecond")
     _ => fail("raw String should normalize source newlines")
   }
@@ -97,8 +97,8 @@ test "parser recognizes method calls and arguments" {
         @moonwren.Variable("System", _),
         "print",
         [@moonwren.Binary(_, @moonwren.Add, _, _)],
-        span
-      )
+        span,
+      ),
     ) => {
       assert_eq(span.start.offset, 0)
       assert_eq(span.end.offset, 19)
@@ -115,8 +115,8 @@ test "parser supports chained and multiline method calls" {
         @moonwren.MethodCall(_, "first", [], _),
         "second",
         [_, _],
-        _
-      )
+        _,
+      ),
     ) => ()
     _ => fail("expected chained method calls")
   }
@@ -126,7 +126,7 @@ test "parser supports chained and multiline method calls" {
 test "parser recognizes getter calls" {
   match @moonwren.parse_expression("value.toString") {
     @moonwren.ExpressionParsed(
-      @moonwren.PropertyGet(@moonwren.Variable("value", _), "toString", span)
+      @moonwren.PropertyGet(@moonwren.Variable("value", _), "toString", span),
     ) => assert_eq(span.end.offset, 14)
     _ => fail("expected a getter call")
   }
@@ -146,11 +146,11 @@ test "parser recognizes list and map literals" {
                 value: @moonwren.Literal(@moonwren.NumberValue(42.0), _),
               },
             ],
-            _
+            _,
           ),
         ],
-        _
-      )
+        _,
+      ),
     ) => ()
     _ => fail("expected nested collection literals")
   }
@@ -164,8 +164,8 @@ test "parser recognizes chained subscript assignment" {
         @moonwren.SubscriptGet(@moonwren.Variable("matrix", _), _, _),
         _,
         @moonwren.Literal(@moonwren.NumberValue(42.0), _),
-        _
-      )
+        _,
+      ),
     ) => ()
     _ => fail("expected subscript assignment")
   }
@@ -178,8 +178,8 @@ test "parser chains getters after grouped expressions" {
       @moonwren.PropertyGet(
         @moonwren.PropertyGet(@moonwren.Grouping(_, _), "max", _),
         "toString",
-        _
-      )
+        _,
+      ),
     ) => ()
     _ => fail("expected chained getter calls")
   }
@@ -194,11 +194,11 @@ test "parser recognizes single-expression function literals" {
         [
           @moonwren.ExpressionStatement(
             @moonwren.Binary(_, @moonwren.Add, _, _),
-            _
+            _,
           ),
         ],
-        span
-      )
+        span,
+      ),
     ) => {
       assert_eq(span.start.offset, 0)
       assert_eq(span.end.offset, 37)
@@ -227,8 +227,8 @@ test "parser recognizes multi-statement functions and return" {
           @moonwren.ReturnStatement(Some(@moonwren.Variable("doubled", _)), _),
           @moonwren.ReturnStatement(None, _),
         ],
-        _
-      )
+        _,
+      ),
     ) => ()
     _ => fail("expected a multi-statement function")
   }

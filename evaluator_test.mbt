@@ -7,6 +7,88 @@ fn expect_value(source : String, expected : @moonwren.Value) -> Unit raise {
 }
 
 ///|
+test "standalone evaluation executes closure control flow and iterator protocols" {
+  let source =
+    #|Fn.new {
+    #|  var sum = 0
+    #|  var n = 0
+    #|  while (n < 5) {
+    #|    n = n + 1
+    #|    if (n == 2) continue
+    #|    if (n == 5) break
+    #|    sum = sum + n
+    #|  }
+    #|  for (v in [1, 2, 3]) {
+    #|    if (v == 2) continue
+    #|    sum = sum + v
+    #|  }
+    #|  for (v in 3..1) { sum = sum + v }
+    #|  for (v in "éA") { sum = sum + v.bytes.count }
+    #|  for (key in {"a": 1}.keys) { sum = sum + key.count }
+    #|  for (v in (1..3).map { |x| x * 2 }) { sum = sum + v }
+    #|  return sum
+    #|}.call()
+  expect_value(source, @moonwren.Value::number(34))
+}
+
+///|
+test "standalone evaluation retains class state inheritance and nested closures" {
+  let source =
+    #|Fn.new {
+    #|  class Base {
+    #|    construct new(value) { _value = value }
+    #|    value { _value }
+    #|    value=(value) { _value = value }
+    #|    static twice(value) { value * 2 }
+    #|  }
+    #|  class Child is Base {
+    #|    construct new(value) { super(value) }
+    #|    value { super.value + 1 }
+    #|  }
+    #|  var child = Child.new(18)
+    #|  child.value = 19
+    #|  var make = Fn.new { |value| Fn.new { value + child.value } }
+    #|  return Base.twice(make.call(1).call())
+    #|}.call()
+  expect_value(source, @moonwren.Value::number(42))
+}
+
+///|
+test "standalone evaluation composes core collection callbacks" {
+  let source =
+    #|Fn.new {
+    #|  var list = [3, 1, 2]
+    #|  list.sort { |a, b| a < b }
+    #|  var total = list.reduce(0) { |a, b| a + b }
+    #|  var mapped = list.map { |v| v * 2 }.where { |v| v > 2 }
+    #|  if (!mapped.all { |v| v >= 4 }) return -1
+    #|  if (!mapped.any { |v| v == 6 }) return -2
+    #|  if (mapped.join(":") != "4:6") return -3
+    #|  mapped.each { |v| total = total + v }
+    #|  var table = {"total": total}
+    #|  table["total"] = table["total"] + mapped.toList.count
+    #|  return table["total"]
+    #|}.call()
+  expect_value(source, @moonwren.Value::number(18))
+}
+
+///|
+test "standalone evaluation reports errors reached through closure statements" {
+  let cases = [
+    "Fn.new { for (v in 3) {} }.call()", "Fn.new { while (true) { return missing } }.call()",
+    "Fn.new { for (v in [1]) { return missing } }.call()", "Fn.new { if (true) { return missing } }.call()",
+    "Fn.new { import \"absent\" }.call()", "Fn.new { break }.call()", "Fn.new { continue }.call()",
+  ]
+  for source in cases {
+    match @moonwren.evaluate(source) {
+      @moonwren.EvaluationFailed(_) => ()
+      @moonwren.EvaluationSucceeded(_) =>
+        fail("invalid closure must fail: " + source)
+    }
+  }
+}
+
+///|
 test "evaluator computes arithmetic precedence" {
   expect_value("1 + 2 * 3 - 4 / 2", @moonwren.Value::number(5.0))
 }

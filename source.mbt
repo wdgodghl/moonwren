@@ -1,10 +1,11 @@
 ///|
 /// A one-based location in a source file.
+#derive(Eq, Debug)
 pub(all) struct SourcePosition {
   offset : Int32
   line : Int32
   column : Int32
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend SourcePosition with Eq::{equal, not_equal}
@@ -14,10 +15,11 @@ pub extend SourcePosition with Debug::{to_repr}
 
 ///|
 /// Half-open source range. `start` is inclusive and `end` is exclusive.
+#derive(Eq, Debug)
 pub(all) struct SourceSpan {
   start : SourcePosition
   end : SourcePosition
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend SourceSpan with Eq::{equal, not_equal}

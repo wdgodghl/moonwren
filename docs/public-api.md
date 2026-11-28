@@ -6,6 +6,9 @@ generated root-package interface is guarded by `api/public-api.sha256`; a
 change requires review, documentation, a changelog entry, and an intentional
 baseline update.
 
+The 0.10.0 toolchain migration changes generated trait annotations to rc1's
+`#derive` syntax. Public function signatures and data fields are unchanged.
+
 ## Stability levels
 
 | Level | Promise |

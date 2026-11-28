@@ -112,6 +112,18 @@ argument, source location, caller frame, and finalization.
 The `fiber-transfer-error` fixture checks error delivery to a protected Fiber,
 object identity, resumption of the sender, and the behavior of a null payload.
 
+The `fiber-suspend` fixture checks that suspension reached through a nested
+function stops the current VM execution before its callers continue. A
+persistent-host test resumes the suspended Fiber and verifies that effects
+before suspension occur once.
+Module entry points retain distinct root Fibers. Host transfers may resume a
+root directly or resume a suspended child and return through its existing
+caller chain. Tests also retain `try` protection across the host boundary and
+reject `call` on a root or a child that still has a caller.
+The reference-only host in `conformance/embedding` independently checks these
+resumption paths against the pinned official VM. Reproduce its outputs with
+`./tools/check-fiber-host-reference.ps1 -WrenRoot /path/to/wren-0.4.0`.
+
 Cases under `conformance/wren-0.4.0` contain a Wren input and the output
 captured from the official 0.4.0 CLI. `tools/check-conformance.ps1` runs the
 same inputs through MoonWren and compares their output byte-for-byte. When an

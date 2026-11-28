@@ -79,7 +79,7 @@ test "parser marks foreign class declarations" {
     "}\n"
   match @moonwren.parse_program(source) {
     @moonwren.ProgramParsed(
-      [@moonwren.ClassStatement("Counter", None, methods, [], true, _)]
+      [@moonwren.ClassStatement("Counter", None, methods, [], true, _)],
     ) => {
       assert_eq(methods.length(), 2)
       assert_true(methods[0].is_constructor)

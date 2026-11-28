@@ -7,6 +7,53 @@ fn expect_fiber_output(source : String, expected : Array[String]) -> Unit raise 
 }
 
 ///|
+test "a yielding while condition is evaluated afresh after each iteration" {
+  let source =
+    #|var worker = Fiber.new {
+    #|  var index = 0
+    #|  while (Fiber.yield(index) < 3) { index = index + 1 }
+    #|  return "done"
+    #|}
+    #|System.print(worker.call())
+    #|System.print(worker.call(0))
+    #|System.print(worker.call(0))
+    #|System.print(worker.call(3))
+  expect_fiber_output(source, ["0", "1", "2", "done"])
+}
+
+///|
+test "for iterations retain distinct captured cells across yields" {
+  let source =
+    #|var closures = []
+    #|var worker = Fiber.new {
+    #|  for (i in 1..3) {
+    #|    closures.add(Fn.new { i })
+    #|    Fiber.yield(i)
+    #|  }
+    #|}
+    #|System.print(worker.call())
+    #|System.print(worker.call())
+    #|System.print(worker.call())
+    #|worker.call()
+    #|for (closure in closures) System.print(closure.call())
+  expect_fiber_output(source, ["1", "2", "3", "1", "2", "3"])
+}
+
+///|
+test "long non-suspending loops use bounded host stack space" {
+  let source =
+    #|var total = 0
+    #|for (i in 0...20000) { total = total + 1 }
+    #|var count = 0
+    #|while (count < 20000) { count = count + 1 }
+    #|System.print(total + count)
+  match @moonwren.run_with_limit(source, 1000000) {
+    @moonwren.ProgramCompleted(_, output) => assert_eq(output, ["40000"])
+    @moonwren.ProgramFailed(issues, _) => fail(issues[0].message)
+  }
+}
+
+///|
 test "Fiber.new is lazy and call completes with a result" {
   let source = "var ran = false\n" +
     "var fiber = Fiber.new {\n ran = true\n return 42\n}\n" +
@@ -69,14 +116,178 @@ test "Fiber.try captures aborts and exposes error state" {
 }
 
 ///|
-test "Fiber.suspend pauses with null and accepts a resume value" {
+test "Fiber.suspend stops the current execution before the caller continues" {
   let source = "var fiber = Fiber.new {\n" +
     "  var resumed = Fiber.suspend()\n" +
     "  return resumed\n" +
     "}\n" +
     "System.print(fiber.call())\n" +
     "System.print(fiber.call(42))\n"
-  expect_fiber_output(source, ["null", "42"])
+  expect_fiber_output(source, [])
+}
+
+///|
+test "a nested suspended Fiber remains resumable from the host" {
+  let vm = @moonwren.Vm::new(
+    @moonwren.VmLimits::standard(100000),
+    fn(_, name) { @moonwren.ModuleLoadFailed(name) },
+    [],
+    [],
+  )
+  let source =
+    #|var effects = 0
+    #|var inner = Fiber.new {
+    #|  effects = effects + 1
+    #|  var value = Fiber.suspend()
+    #|  return value
+    #|}
+    #|var outer = Fiber.new { System.print(inner.call()) }
+    #|outer.call()
+    #|System.print("root resumed")
+  match vm.interpret("main", source) {
+    @moonwren.ProgramCompleted(_, output) => assert_eq(output, [])
+    @moonwren.ProgramFailed(issues, _) => fail(issues[0].message)
+  }
+  let inner = match vm.capture("main", "inner") {
+    @moonwren.VmHandleCreated(handle) => handle
+    @moonwren.VmHandleFailed(issue) => fail(issue.message)
+  }
+  match vm.call_method(inner, "transfer", [@moonwren.Value::number(42)]) {
+    @moonwren.ProgramCompleted(_, output) =>
+      assert_eq(output, ["42", "root resumed"])
+    @moonwren.ProgramFailed(issues, _) => fail(issues[0].message)
+  }
+  match vm.read("main", "effects") {
+    @moonwren.ProgramCompleted(value, _) =>
+      assert_eq(value, @moonwren.Value::number(1))
+    _ => fail("effects must remain available")
+  }
+  vm.close()
+}
+
+///|
+test "host transfer resumes a suspended root and preserves its identity" {
+  let vm = @moonwren.Vm::new(
+    @moonwren.VmLimits::standard(100000),
+    fn(_, name) { @moonwren.ModuleLoadFailed(name) },
+    [],
+    [],
+  )
+  match
+    vm.interpret(
+      "first", "var root = Fiber.current\nSystem.print(Fiber.suspend())\n",
+    ) {
+    @moonwren.ProgramCompleted(_, output) => assert_eq(output, [])
+    @moonwren.ProgramFailed(issues, _) => fail(issues[0].message)
+  }
+  let root = match vm.capture("first", "root") {
+    @moonwren.VmHandleCreated(handle) => handle
+    @moonwren.VmHandleFailed(issue) => fail(issue.message)
+  }
+  match vm.call_method(root, "call", []) {
+    @moonwren.ProgramFailed(issues, _) =>
+      assert_eq(issues[0].message, "Cannot call root fiber.")
+    _ => fail("a root must be resumed with transfer")
+  }
+  match vm.interpret("second", "var other = Fiber.current\n") {
+    @moonwren.ProgramCompleted(_, _) => ()
+    @moonwren.ProgramFailed(issues, _) => fail(issues[0].message)
+  }
+  match vm.call_method(root, "transfer", [@moonwren.Value::number(42)]) {
+    @moonwren.ProgramCompleted(_, output) => assert_eq(output, ["42"])
+    @moonwren.ProgramFailed(issues, _) => fail(issues[0].message)
+  }
+  match vm.get(root, "isDone") {
+    @moonwren.ProgramCompleted(value, _) =>
+      assert_eq(value, @moonwren.Value::bool(true))
+    @moonwren.ProgramFailed(issues, _) => fail(issues[0].message)
+  }
+  vm.close()
+}
+
+///|
+test "try protects a suspended child when a later host transfer raises an error" {
+  let vm = @moonwren.Vm::new(
+    @moonwren.VmLimits::standard(100000),
+    fn(_, name) { @moonwren.ModuleLoadFailed(name) },
+    [],
+    [],
+  )
+  let source =
+    #|var worker = Fiber.new {
+    #|  Fiber.suspend()
+    #|  Fiber.abort("later")
+    #|}
+    #|System.print(worker.try())
+    #|System.print("root completed")
+  match vm.interpret("main", source) {
+    @moonwren.ProgramCompleted(_, output) => assert_eq(output, [])
+    @moonwren.ProgramFailed(issues, _) => fail(issues[0].message)
+  }
+  let worker = match vm.capture("main", "worker") {
+    @moonwren.VmHandleCreated(handle) => handle
+    @moonwren.VmHandleFailed(issue) => fail(issue.message)
+  }
+  match vm.call_method(worker, "call", []) {
+    @moonwren.ProgramFailed(issues, _) =>
+      assert_eq(issues[0].message, "Fiber has already been called.")
+    _ => fail("suspend must preserve the existing caller")
+  }
+  match vm.call_method(worker, "transfer", []) {
+    @moonwren.ProgramCompleted(_, output) =>
+      assert_eq(output, ["later", "root completed"])
+    @moonwren.ProgramFailed(issues, _) => fail(issues[0].message)
+  }
+  vm.close()
+}
+
+///|
+test "a host-invoked function retains its root when suspended inside a getter" {
+  let vm = @moonwren.Vm::new(
+    @moonwren.VmLimits::standard(100000),
+    fn(_, name) { @moonwren.ModuleLoadFailed(name) },
+    [],
+    [],
+  )
+  let source =
+    #|var Saved = null
+    #|var Effects = 0
+    #|class Worker {
+    #|  construct new() {}
+    #|  value {
+    #|    Saved = Fiber.current
+    #|    Effects = Effects + 1
+    #|    return Fiber.suspend() + 2
+    #|  }
+    #|}
+    #|var work = Fn.new { System.print(Worker.new().value) }
+  match vm.interpret("main", source) {
+    @moonwren.ProgramCompleted(_, _) => ()
+    @moonwren.ProgramFailed(issues, _) => fail(issues[0].message)
+  }
+  let work = match vm.capture("main", "work") {
+    @moonwren.VmHandleCreated(handle) => handle
+    @moonwren.VmHandleFailed(issue) => fail(issue.message)
+  }
+  match vm.call(work, []) {
+    @moonwren.ProgramCompleted(_, output) => assert_eq(output, [])
+    @moonwren.ProgramFailed(issues, _) => fail(issues[0].message)
+  }
+  let saved = match vm.capture("main", "Saved") {
+    @moonwren.VmHandleCreated(handle) => handle
+    @moonwren.VmHandleFailed(issue) => fail(issue.message)
+  }
+  ignore(vm.collect_garbage())
+  match vm.call_method(saved, "transfer", [@moonwren.Value::number(40)]) {
+    @moonwren.ProgramCompleted(_, output) => assert_eq(output, ["42"])
+    @moonwren.ProgramFailed(issues, _) => fail(issues[0].message)
+  }
+  match vm.read("main", "Effects") {
+    @moonwren.ProgramCompleted(value, _) =>
+      assert_eq(value, @moonwren.Value::number(1))
+    @moonwren.ProgramFailed(issues, _) => fail(issues[0].message)
+  }
+  vm.close()
 }
 
 ///|
@@ -166,7 +377,7 @@ test "transfer to the main fiber suspends and later resumes" {
     "}\n" +
     "System.print(fiber.transfer(\"start\"))\n" +
     "System.print(fiber.transfer(\"again\"))\n"
-  expect_fiber_output(source, ["start", "back", "again", "done"])
+  expect_fiber_output(source, ["start", "back", "again"])
 }
 
 ///|
@@ -576,9 +787,7 @@ test "worker fibers transfer control and values directly" {
     "System.print(left.isDone)\n" +
     "System.print(right.transfer(\"finish right\"))\n" +
     "System.print(right.isDone)\n"
-  expect_fiber_output(source, [
-    "left to right", "right to left", "left to main", "finish left",
-  ])
+  expect_fiber_output(source, ["left to right", "right to left", "left to main"])
 }
 
 ///|

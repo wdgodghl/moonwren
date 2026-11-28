@@ -1,5 +1,6 @@
 ///|
 /// One operation executed by the optional stack-based bytecode backend.
+#derive(Eq, Debug)
 pub(all) enum BytecodeOp {
   PushConstant(Int32)
   LoadName(String)
@@ -27,7 +28,7 @@ pub(all) enum BytecodeOp {
   SetLast
   ReturnValue
   ReturnLast
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend BytecodeOp with Eq::{equal, not_equal}
@@ -36,10 +37,11 @@ pub extend BytecodeOp with Eq::{equal, not_equal}
 pub extend BytecodeOp with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct BytecodeInstruction {
   op : BytecodeOp
   span : SourceSpan
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend BytecodeInstruction with Eq::{equal, not_equal}

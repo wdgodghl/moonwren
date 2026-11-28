@@ -146,6 +146,9 @@ priv struct RuntimeFiber {
   arguments : Array[Value]
   identity : Int32
   is_call_frame : Bool
+  mut root_module : Int32
+  mut caller : Int32
+  mut catches_error : Bool
   mut environment : Environment
   mut initialized : Bool
   mut state : Int32
@@ -208,6 +211,7 @@ priv struct RuntimeContext {
   mut transferred_to_main : Bool
   mut script_abort : Value?
   mut terminate_main : Bool
+  mut vm_suspended : Bool
   mut gc_requested : Bool
   mut debugger : RuntimeDebugger?
   builtin_random_states : Array[BuiltinRandomState]
@@ -282,6 +286,9 @@ fn RuntimeContext::new_with_limits(
         arguments: [],
         identity: 0,
         is_call_frame: false,
+        root_module: -1,
+        caller: -1,
+        catches_error: false,
         environment: Environment::new(),
         initialized: true,
         state: 1,
@@ -321,6 +328,7 @@ fn RuntimeContext::new_with_limits(
     transferred_to_main: false,
     script_abort: None,
     terminate_main: false,
+    vm_suspended: false,
     gc_requested: false,
     debugger: None,
     builtin_random_states,
@@ -353,6 +361,7 @@ fn RuntimeContext::begin_operation(self : RuntimeContext) -> Unit {
   self.transfer_error_span = None
   self.script_abort = None
   self.terminate_main = false
+  self.vm_suspended = false
 }
 
 ///|
@@ -473,6 +482,9 @@ fn RuntimeContext::new_fiber(
         arguments: [],
         identity: identifier,
         is_call_frame: false,
+        root_module: -1,
+        caller: -1,
+        catches_error: false,
         environment: Environment::new(),
         initialized: false,
         state: 0,
@@ -492,6 +504,9 @@ fn RuntimeContext::new_fiber(
     arguments: [],
     identity: identifier,
     is_call_frame: false,
+    root_module: -1,
+    caller: -1,
+    catches_error: false,
     environment: Environment::new(),
     initialized: false,
     state: 0,
@@ -518,6 +533,9 @@ fn RuntimeContext::new_function_fiber(
         arguments,
         identity,
         is_call_frame: true,
+        root_module: -1,
+        caller: -1,
+        catches_error: false,
         environment: Environment::new(),
         initialized: false,
         state: 0,
@@ -537,6 +555,9 @@ fn RuntimeContext::new_function_fiber(
     arguments,
     identity,
     is_call_frame: true,
+    root_module: -1,
+    caller: -1,
+    catches_error: false,
     environment: Environment::new(),
     initialized: false,
     state: 0,
@@ -2455,7 +2476,7 @@ fn collection_index(
     NumberValue(number) => {
       let raw_index = number.to_int()
       let index = if raw_index < 0 { raw_index + length } else { raw_index }
-      if Double::from_int(raw_index) != number {
+      if raw_index.to_double() != number {
         CollectionIndexFailed(
           Diagnostic::new(
             Runtime,
@@ -2498,8 +2519,8 @@ fn collection_range(
   inclusive : Bool,
   span : SourceSpan,
 ) -> CollectionRangeResult {
-  if from == Double::from_int(length) &&
-    to == (if inclusive { -1.0 } else { Double::from_int(length) }) {
+  if from == length.to_double() &&
+    to == (if inclusive { -1.0 } else { length.to_double() }) {
     return CollectionRangeSucceeded(0, 0, 0)
   }
   let start = match collection_index(Value::number(from), length, false, span) {
@@ -2507,7 +2528,7 @@ fn collection_range(
     CollectionIndexFailed(issue) => return CollectionRangeFailed(issue)
   }
   let raw_end = to.to_int()
-  if Double::from_int(raw_end) != to {
+  if raw_end.to_double() != to {
     return CollectionRangeFailed(
       Diagnostic::new(
         Runtime,
@@ -2803,7 +2824,7 @@ fn indexed_iterator(
         }
       NumberValue(number) => {
         let index = number.to_int()
-        if Double::from_int(index) != number {
+        if index.to_double() != number {
           evaluation_error(
             InvalidOperand,
             "\{owner} iterator must be an integer",
@@ -2812,7 +2833,7 @@ fn indexed_iterator(
         } else if index < 0 || index >= items.length() {
           EvaluationSucceeded(Value::bool(false))
         } else if index + 1 < items.length() {
-          EvaluationSucceeded(Value::number(Double::from_int(index + 1)))
+          EvaluationSucceeded(Value::number((index + 1).to_double()))
         } else {
           EvaluationSucceeded(Value::bool(false))
         }
@@ -2828,9 +2849,7 @@ fn indexed_iterator(
     match arguments[0] {
       NumberValue(number) => {
         let index = number.to_int()
-        if Double::from_int(index) != number ||
-          index < 0 ||
-          index >= items.length() {
+        if index.to_double() != number || index < 0 || index >= items.length() {
           evaluation_error(
             InvalidOperand,
             "\{owner} iterator is outside the valid range",
@@ -2871,7 +2890,7 @@ fn sparse_indexed_iterator(
     let raw = match arguments[0] {
       NumberValue(number) => {
         let index = number.to_int()
-        if Double::from_int(index) != number {
+        if index.to_double() != number {
           return evaluation_error(
             InvalidOperand,
             "\{owner} iterator must be an integer",
@@ -2900,7 +2919,7 @@ fn sparse_indexed_iterator(
     NullValue => 0
     NumberValue(number) => {
       let current = number.to_int()
-      if Double::from_int(current) != number {
+      if current.to_double() != number {
         return evaluation_error(
           InvalidOperand,
           "\{owner} iterator must be an integer",
@@ -2922,7 +2941,7 @@ fn sparse_indexed_iterator(
   if next / 2 >= items.length() {
     EvaluationSucceeded(Value::bool(false))
   } else {
-    EvaluationSucceeded(Value::number(Double::from_int(next)))
+    EvaluationSucceeded(Value::number(next.to_double()))
   }
 }
 
@@ -2938,12 +2957,12 @@ fn indexed_string_view_iterator(
     match arguments[0] {
       NumberValue(number) => {
         let raw = number.to_int()
-        if Double::from_int(raw) == number && raw < 0 {
+        if raw.to_double() == number && raw < 0 {
           return indexed_iterator(
             owner,
             items,
             name,
-            [Value::number(Double::from_int(items.length() + raw))],
+            [Value::number((items.length() + raw).to_double())],
             span,
           )
         }
@@ -3020,7 +3039,7 @@ fn code_point_view_iterator(
       }
     NumberValue(number) => {
       let current = number.to_int()
-      if Double::from_int(current) != number {
+      if current.to_double() != number {
         return evaluation_error(
           InvalidOperand,
           "StringCodePointSequence iterator must be an integer",
@@ -3036,7 +3055,7 @@ fn code_point_view_iterator(
         next = next + 1
       }
       if next < items.length() {
-        EvaluationSucceeded(Value::number(Double::from_int(next)))
+        EvaluationSucceeded(Value::number(next.to_double()))
       } else {
         EvaluationSucceeded(Value::bool(false))
       }
@@ -3065,7 +3084,7 @@ fn string_iterator(
       NumberValue(number) => {
         let raw = number.to_int()
         let index = if raw < 0 { bytes.length() + raw } else { raw }
-        if Double::from_int(raw) != number {
+        if raw.to_double() != number {
           evaluation_error(
             InvalidOperand,
             "String iterator must be an integer",
@@ -3100,7 +3119,7 @@ fn string_iterator(
       }
     NumberValue(number) => {
       let current = number.to_int()
-      if Double::from_int(current) != number {
+      if current.to_double() != number {
         return evaluation_error(
           InvalidOperand,
           "String iterator must be an integer",
@@ -3115,7 +3134,7 @@ fn string_iterator(
         next = next + 1
       }
       if next < bytes.length() {
-        EvaluationSucceeded(Value::number(Double::from_int(next)))
+        EvaluationSucceeded(Value::number(next.to_double()))
       } else {
         EvaluationSucceeded(Value::bool(false))
       }
@@ -3284,7 +3303,7 @@ fn string_code_point_views_from_bytes(
   while index < bytes.length() {
     match decode_utf8_at(bytes, index) {
       Some((code_point, width)) => {
-        let value = Value::number(Double::from_int(code_point))
+        let value = Value::number(code_point.to_double())
         indexed.push(value)
         iterated.push(value)
         for offset = 1; offset < width; offset = offset + 1 {
@@ -3519,7 +3538,7 @@ fn invoke_string_bytes_method(
         match arguments[1] {
           NumberValue(number) => {
             let raw = number.to_int()
-            if Double::from_int(raw) != number {
+            if raw.to_double() != number {
               return evaluation_error(
                 InvalidOperand,
                 "String.indexOf start must be an integer",
@@ -3545,7 +3564,7 @@ fn invoke_string_bytes_method(
         }
       }
       EvaluationSucceeded(
-        Value::number(Double::from_int(string_index_of(bytes, needle, start))),
+        Value::number(string_index_of(bytes, needle, start).to_double()),
       )
     }
     "trim" | "trimStart" | "trimEnd" => {
@@ -4589,7 +4608,7 @@ fn non_negative_count(value : Value) -> Int32? {
   match value {
     NumberValue(number) => {
       let count = number.to_int()
-      if count >= 0 && Double::from_int(count) == number {
+      if count >= 0 && count.to_double() == number {
         Some(count)
       } else {
         None
@@ -4978,6 +4997,7 @@ fn method_call_closure(
   let owner = context.classes[resolved.owner_identifier]
   let environment = owner.environment.capture()
   environment.push_scope()
+  ignore(environment.bind("$method", Value::null()))
   match receiver {
     InstanceValue(instance_identifier) => {
       ignore(environment.bind("this", receiver))
@@ -5150,7 +5170,7 @@ fn finish_fiber_sequence_operation(
   FiberExpressionReady(
     Literal(
       if name == "count" {
-        Value::number(Double::from_int(count))
+        Value::number(count.to_double())
       } else if name == "each" {
         Value::null()
       } else {
@@ -5289,16 +5309,67 @@ fn execute_fiber_sequence_operation(
   span : SourceSpan,
   context : RuntimeContext,
 ) -> FiberExpressionStep {
-  continue_fiber_sequence_advance(
-    advance_fiber_iterable(iterable, iterator, span, context),
-    iterable,
-    function_identifier,
-    name,
-    aggregate,
-    count,
-    span,
-    context,
-  )
+  let mut current = iterator
+  let mut operation = name
+  let mut result = aggregate
+  let mut matches = count
+  while true {
+    let step = advance_fiber_iterable(iterable, current, span, context)
+    match step {
+      FiberIteratorAdvanced(next, item) => {
+        current = next
+        if operation == "reduce:first" {
+          operation = "reduce"
+          result = item
+          continue
+        }
+        let arguments = if operation == "reduce" {
+          [result, item]
+        } else {
+          [item]
+        }
+        let call_identifier = context.new_function_fiber(
+          function_identifier,
+          arguments,
+          context.current_fiber,
+        )
+        match
+          resume_runtime_fiber(call_identifier, Value::null(), span, context) {
+          EvaluationFailed(issue) => return FiberExpressionFailed(issue)
+          EvaluationSucceeded(value) => {
+            if context.fibers[call_identifier].state == 2 {
+              let saved_operation = operation
+              let saved_iterator = current
+              let saved_result = result
+              let saved_matches = matches
+              return FiberExpressionYielded(value, fn(resumed) {
+                FiberSequenceResume(
+                  call_identifier, resumed, iterable, saved_iterator, function_identifier,
+                  saved_operation, saved_result, saved_matches, span,
+                )
+              })
+            }
+            if (operation == "all" && !value.is_truthy()) ||
+              (operation == "any" && value.is_truthy()) {
+              return FiberExpressionReady(Literal(value, span))
+            }
+            if operation == "all" || operation == "reduce" {
+              result = value
+            }
+            if operation == "count" && value.is_truthy() {
+              matches = matches + 1
+            }
+          }
+        }
+      }
+      _ =>
+        return continue_fiber_sequence_advance(
+          step, iterable, function_identifier, operation, result, matches, span,
+          context,
+        )
+    }
+  }
+  finish_fiber_sequence_operation(operation, result, matches, span)
 }
 
 ///|
@@ -5325,7 +5396,7 @@ fn consume_fiber_sequence(
       FiberIteratorFailed(issue) => return FiberExpressionFailed(issue)
       FiberIteratorComplete => {
         let result = match consumer {
-          CountElements(count) => Value::number(Double::from_int(count))
+          CountElements(count) => Value::number(count.to_double())
           FindElement(_) => Value::bool(false)
           JoinElements(_, text, _) => Value::string(text)
           CollectElements(identifier) => Value::list(identifier)
@@ -5753,6 +5824,18 @@ fn prepare_evaluated_method_call(
   span : SourceSpan,
   context : RuntimeContext,
 ) -> FiberExpressionStep {
+  if receiver is FiberValue(_) &&
+    (name == "call" || name == "try" || name == "transfer") {
+    return match invoke_method(receiver, name, arguments, span, context) {
+      EvaluationFailed(issue) => FiberExpressionFailed(issue)
+      EvaluationSucceeded(value) =>
+        if context.vm_suspended || context.transfer_target >= 0 {
+          FiberExpressionYielded(value, fn(input) { Literal(input, span) })
+        } else {
+          FiberExpressionReady(Literal(value, span))
+        }
+    }
+  }
   if receiver is SequenceValue(identifier) &&
     arguments.length() == 1 &&
     context.sequences[identifier].kind is SequenceMap(source, mapper) {
@@ -6213,7 +6296,7 @@ fn prepare_fiber_expression(
       name,
       aggregate,
       count,
-      span
+      span,
     ) =>
       if name == "$expression" {
         resume_stored_fiber_expression(call_identifier, input, span, context)
@@ -6291,6 +6374,10 @@ fn prepare_fiber_expression(
             Value::null()
           } else {
             argument_values[0]
+          }
+          if name == "suspend" {
+            context.vm_suspended = true
+            context.terminate_main = true
           }
           FiberExpressionYielded(yielded, fn(resumed) { Literal(resumed, span) })
         }
@@ -6503,10 +6590,35 @@ fn prepare_fiber_expression(
           }
         }
       }
+    Variable(name, span) => {
+      if environment.has_method_scope() &&
+        !starts_with_uppercase(name) &&
+        environment.get_method_local(name) is None {
+        if environment.get("this") is Some(receiver) {
+          return prepare_evaluated_property_get(receiver, name, span, context)
+        }
+      }
+      match evaluate_expression_in(expression, environment, context) {
+        EvaluationSucceeded(value) => FiberExpressionReady(Literal(value, span))
+        EvaluationFailed(issue) => FiberExpressionFailed(issue)
+      }
+    }
     Assign(name, value, span) =>
       match prepare_fiber_expression(value, environment, context) {
-        FiberExpressionReady(prepared) =>
+        FiberExpressionReady(prepared) => {
+          if environment.has_method_scope() &&
+            !starts_with_uppercase(name) &&
+            environment.get_method_local(name) is None {
+            if environment.get("this") is Some(receiver) {
+              return prepare_fiber_expression(
+                PropertySet(Literal(receiver, span), name, prepared, span),
+                environment,
+                context,
+              )
+            }
+          }
           FiberExpressionReady(Assign(name, prepared, span))
+        }
         FiberExpressionFailed(issue) => FiberExpressionFailed(issue)
         FiberExpressionYielded(yielded, continuation) =>
           FiberExpressionYielded(yielded, fn(resumed) {
@@ -6690,8 +6802,8 @@ fn prepare_fiber_expression(
             superclass,
             instance_identifier,
             method_name,
-            is_constructor
-          )
+            is_constructor,
+          ),
         ) =>
           match
             find_method_in_class(
@@ -7093,6 +7205,16 @@ fn prepare_fiber_statement(
   environment : Environment,
   context : RuntimeContext,
 ) -> FiberStatementStep {
+  let span = match statement {
+    ImportStatement(_, _, span)
+    | ExpressionStatement(_, span)
+    | VariableStatement(_, Some(_), span)
+    | ReturnStatement(Some(_), span) => span
+    _ => return FiberStatementReady
+  }
+  if context.step(span, environment) is Some(issue) {
+    return FiberStatementFailed(issue)
+  }
   match statement {
     ImportStatement(specifier, bindings, span) =>
       prepare_fiber_import(specifier, bindings, span, environment, context)
@@ -7100,7 +7222,7 @@ fn prepare_fiber_statement(
       match prepare_fiber_expression(expression, environment, context) {
         FiberExpressionReady(prepared) =>
           FiberStatementCompleted(
-            execute_statement_in(
+            execute_prepared_statement_in(
               ExpressionStatement(prepared, span),
               environment,
               context,
@@ -7120,7 +7242,7 @@ fn prepare_fiber_statement(
       match prepare_fiber_expression(initializer, environment, context) {
         FiberExpressionReady(prepared) =>
           FiberStatementCompleted(
-            execute_statement_in(
+            execute_prepared_statement_in(
               VariableStatement(name, Some(prepared), span),
               environment,
               context,
@@ -7140,7 +7262,7 @@ fn prepare_fiber_statement(
       match prepare_fiber_expression(value, environment, context) {
         FiberExpressionReady(prepared) =>
           FiberStatementCompleted(
-            execute_statement_in(
+            execute_prepared_statement_in(
               ReturnStatement(Some(prepared), span),
               environment,
               context,
@@ -7203,17 +7325,25 @@ fn execute_fiber_sequence(
   environment : Environment,
   context : RuntimeContext,
 ) -> FiberStatementStep {
-  if next >= statements.length() {
-    return FiberStatementCompleted(StatementCompleted(last))
+  let mut index = next
+  let mut result = last
+  while index < statements.length() {
+    let step = execute_fiber_statement(statements[index], environment, context)
+    match step {
+      FiberStatementCompleted(StatementCompleted(value)) => result = value
+      _ =>
+        return continue_fiber_sequence(
+          step,
+          statements,
+          index + 1,
+          result,
+          environment,
+          context,
+        )
+    }
+    index = index + 1
   }
-  continue_fiber_sequence(
-    execute_fiber_statement(statements[next], environment, context),
-    statements,
-    next + 1,
-    last,
-    environment,
-    context,
-  )
+  FiberStatementCompleted(StatementCompleted(result))
 }
 
 ///|
@@ -7282,20 +7412,61 @@ fn execute_fiber_while(
   environment : Environment,
   context : RuntimeContext,
 ) -> FiberStatementStep {
-  match prepare_fiber_expression(condition, environment, context) {
+  let mut result = last
+  while true {
+    let step = prepare_fiber_expression(condition, environment, context)
+    match step {
+      FiberExpressionReady(prepared) => {
+        match evaluate_expression_in(prepared, environment, context) {
+          EvaluationFailed(issue) => return FiberStatementFailed(issue)
+          EvaluationSucceeded(value) =>
+            if !value.is_truthy() {
+              return FiberStatementCompleted(StatementCompleted(result))
+            }
+        }
+        let body_step = execute_fiber_statement(body, environment, context)
+        match body_step {
+          FiberStatementCompleted(StatementCompleted(value)) => result = value
+          FiberStatementCompleted(StatementContinued(_)) => ()
+          _ =>
+            return continue_fiber_while(
+              body_step, condition, body, result, environment, context,
+            )
+        }
+      }
+      _ =>
+        return continue_fiber_while_condition(
+          step, condition, body, result, environment, context,
+        )
+    }
+  }
+  FiberStatementCompleted(StatementCompleted(result))
+}
+
+///|
+fn continue_fiber_while_condition(
+  step : FiberExpressionStep,
+  condition : Expr,
+  body : Stmt,
+  last : Value,
+  environment : Environment,
+  context : RuntimeContext,
+) -> FiberStatementStep {
+  match step {
     FiberExpressionFailed(issue) => FiberStatementFailed(issue)
     FiberExpressionYielded(value, continuation) =>
       FiberStatementYielded(value, fn(resumed) {
-        execute_fiber_while(
-          continuation(resumed),
+        continue_fiber_while_condition(
+          prepare_fiber_expression(continuation(resumed), environment, context),
+          condition,
           body,
           last,
           environment,
           context,
         )
       })
-    FiberExpressionReady(prepared_condition) =>
-      match evaluate_expression_in(prepared_condition, environment, context) {
+    FiberExpressionReady(prepared) =>
+      match evaluate_expression_in(prepared, environment, context) {
         EvaluationFailed(issue) => FiberStatementFailed(issue)
         EvaluationSucceeded(value) =>
           if !value.is_truthy() {
@@ -7371,16 +7542,36 @@ fn execute_fiber_for_iteration(
   environment : Environment,
   context : RuntimeContext,
 ) -> FiberStatementStep {
-  continue_fiber_for_advance(
-    advance_fiber_iterable(iterable, iterator, span, context),
-    name,
-    iterable,
-    body,
-    span,
-    last,
-    environment,
-    context,
-  )
+  let mut current = iterator
+  let mut result = last
+  while true {
+    let step = advance_fiber_iterable(iterable, current, span, context)
+    match step {
+      FiberIteratorAdvanced(next, value) => {
+        current = next
+        environment.push_scope()
+        ignore(environment.bind(name, value))
+        let body_step = finish_fiber_scope(
+          execute_fiber_statement(body, environment, context),
+          environment,
+        )
+        match body_step {
+          FiberStatementCompleted(StatementCompleted(value)) => result = value
+          FiberStatementCompleted(StatementContinued(_)) => ()
+          _ =>
+            return continue_fiber_for(
+              body_step, name, iterable, current, body, span, result, environment,
+              context,
+            )
+        }
+      }
+      _ =>
+        return continue_fiber_for_advance(
+          step, name, iterable, body, span, result, environment, context,
+        )
+    }
+  }
+  FiberStatementCompleted(StatementCompleted(result))
 }
 
 ///|
@@ -7411,9 +7602,13 @@ fn continue_fiber_for_advance(
         )
       })
     FiberIteratorAdvanced(next, item) => {
-      ignore(environment.assign(name, item))
+      environment.push_scope()
+      ignore(environment.bind(name, item))
       continue_fiber_for(
-        execute_fiber_statement(body, environment, context),
+        finish_fiber_scope(
+          execute_fiber_statement(body, environment, context),
+          environment,
+        ),
         name,
         iterable,
         next,
@@ -7580,6 +7775,12 @@ fn abort_runtime_fiber(
   fiber.pending = None
   restore_fiber_caller(context, previous_fiber, previous_source)
   let closure = context.closures[fiber.function_identifier]
+  if fiber.root_module != -1 {
+    if fiber.root_module >= 0 {
+      context.modules[fiber.root_module].state = 2
+    }
+    return EvaluationFailed(issue.with_source(closure.source_name))
+  }
   trace_call_failure(
     EvaluationFailed(issue),
     closure.source_name,
@@ -7646,6 +7847,14 @@ fn resume_runtime_fiber(
   }
   let closure = context.closures[fiber.function_identifier]
   if !fiber.initialized {
+    if fiber.is_call_frame &&
+      fiber.arguments.length() < closure.parameters.length() {
+      return evaluation_error(
+        InvalidArity,
+        "Function expects more arguments.",
+        span,
+      )
+    }
     fiber.environment = closure.environment.capture()
     fiber.environment.push_scope()
     if fiber.is_call_frame {
@@ -7683,6 +7892,9 @@ fn resume_runtime_fiber(
       None => {
         if fiber.next_statement >= closure.body.length() {
           fiber.state = 3
+          if fiber.root_module >= 0 {
+            context.modules[fiber.root_module].state = 1
+          }
           let result = fiber.last
           restore_fiber_caller(context, previous_fiber, previous_source)
           return EvaluationSucceeded(result)
@@ -7827,7 +8039,15 @@ fn invoke_fiber_method(
         )
       }
       let target_fiber = context.fibers[identifier]
-      if target_fiber.state == 1 {
+      if name != "transfer" && target_fiber.root_module != -1 {
+        return evaluation_error(
+          InvalidFiberState,
+          "Cannot call root fiber.",
+          span,
+        )
+      }
+      if target_fiber.state == 1 ||
+        (name != "transfer" && target_fiber.caller >= 0) {
         return evaluation_error(
           InvalidFiberState,
           "Fiber has already been called.",
@@ -7862,6 +8082,10 @@ fn invoke_fiber_method(
         arguments[0]
       }
       let caller = context.current_fiber
+      if name != "transfer" {
+        target_fiber.caller = caller
+        target_fiber.catches_error = name == "try"
+      }
       match resume_fiber_transfer_chain(identifier, input, span, context) {
         EvaluationSucceeded(value) => {
           if name == "transfer" && caller == 0 && !context.transferred_to_main {
@@ -7923,22 +8147,65 @@ fn resume_fiber_transfer_chain(
   while true {
     context.transfer_target = -1
     context.transfer_error_span = None
-    let result = resume_runtime_fiber(target, transferred, span, context)
-    match result {
-      EvaluationFailed(issue) => return EvaluationFailed(issue)
-      EvaluationSucceeded(value) => {
-        let next = context.transfer_target
-        if next >= 0 && context.transfer_error_span is Some(error_span) {
-          context.transfer_error_span = None
-          return EvaluationFailed(
-            transfer_fiber_error(next, value, error_span, context),
+    let mut result = resume_runtime_fiber(target, transferred, span, context)
+    if context.transfer_target >= 0 &&
+      context.transfer_error_span is Some(error_span) {
+      target = context.transfer_target
+      context.transfer_target = -1
+      context.transfer_error_span = None
+      match result {
+        EvaluationSucceeded(value) =>
+          result = EvaluationFailed(
+            transfer_fiber_error(target, value, error_span, context),
           )
+        EvaluationFailed(_) => ()
+      }
+    }
+    match result {
+      EvaluationFailed(issue) => {
+        let mut failed = target
+        while true {
+          let fiber = context.fibers[failed]
+          let caller = fiber.caller
+          let catches_error = fiber.catches_error
+          fiber.caller = -1
+          if caller <= 0 || context.fibers[caller].state != 2 {
+            return EvaluationFailed(issue)
+          }
+          if catches_error {
+            target = caller
+            transferred = fiber_failure_value(issue, context)
+            context.script_abort = None
+            break
+          }
+          let parent = context.fibers[caller]
+          parent.state = 4
+          parent.error = fiber_failure_value(issue, context)
+          parent.pending = None
+          if parent.root_module >= 0 {
+            context.modules[parent.root_module].state = 2
+          }
+          failed = caller
         }
+      }
+      EvaluationSucceeded(value) => {
+        if context.vm_suspended {
+          return EvaluationSucceeded(value)
+        }
+        let next = context.transfer_target
         if next == 0 {
           context.transferred_to_main = true
           return EvaluationSucceeded(value)
         }
         if next < 0 {
+          let fiber = context.fibers[target]
+          let caller = fiber.caller
+          fiber.caller = -1
+          if caller > 0 && context.fibers[caller].state == 2 {
+            target = caller
+            transferred = value
+            continue
+          }
           return EvaluationSucceeded(value)
         }
         if next >= context.fibers.length() {
@@ -7947,6 +8214,14 @@ fn resume_fiber_transfer_chain(
             "transfer target is not available in this runtime",
             span,
           )
+        }
+        if context.fibers[next].state == 1 {
+          // A synchronous caller is still on the MoonBit stack. Unwind to
+          // that boundary instead of trying to enter its running Fiber again.
+          if next == context.current_fiber {
+            context.transfer_target = -1
+          }
+          return EvaluationSucceeded(value)
         }
         target = next
         transferred = value
@@ -8025,7 +8300,7 @@ fn invoke_sequence_operation(
       if name == "all" || name == "any" {
         EvaluationSucceeded(aggregate)
       } else if name == "count" {
-        EvaluationSucceeded(Value::number(Double::from_int(count)))
+        EvaluationSucceeded(Value::number(count.to_double()))
       } else {
         EvaluationSucceeded(Value::null())
       }
@@ -8421,7 +8696,7 @@ fn invoke_list_method(
             found = index
           }
         }
-        EvaluationSucceeded(Value::number(Double::from_int(found)))
+        EvaluationSucceeded(Value::number(found.to_double()))
       }
     "remove" =>
       if arguments.length() != 1 {
@@ -8573,7 +8848,7 @@ fn invoke_map_method(
       let raw = match arguments[0] {
         NumberValue(number) => {
           let index = number.to_int()
-          if Double::from_int(index) != number {
+          if index.to_double() != number {
             return evaluation_error(
               InvalidOperand,
               "Map iterator must be an integer",
@@ -8605,7 +8880,7 @@ fn invoke_map_method(
       NullValue => 0
       NumberValue(number) => {
         let current = number.to_int()
-        if Double::from_int(current) != number {
+        if current.to_double() != number {
           return evaluation_error(
             InvalidOperand,
             "Map iterator must be an integer",
@@ -8627,7 +8902,7 @@ fn invoke_map_method(
     return if next / 2 >= entries.length() {
       EvaluationSucceeded(Value::bool(false))
     } else {
-      EvaluationSucceeded(Value::number(Double::from_int(next)))
+      EvaluationSucceeded(Value::number(next.to_double()))
     }
   }
   match name {
@@ -8701,14 +8976,14 @@ fn parse_decimal_string(text : String) -> Double? {
   let mut digits = 0
   let mut fractional_digits = 0
   while index < characters.length() && is_digit(characters[index].to_int()) {
-    value = value * 10.0 + Double::from_int(characters[index].to_int() - 48)
+    value = value * 10.0 + (characters[index].to_int() - 48).to_double()
     digits = digits + 1
     index = index + 1
   }
   if index < characters.length() && characters[index].to_int() == 46 {
     index = index + 1
     while index < characters.length() && is_digit(characters[index].to_int()) {
-      value = value * 10.0 + Double::from_int(characters[index].to_int() - 48)
+      value = value * 10.0 + (characters[index].to_int() - 48).to_double()
       fractional_digits = fractional_digits + 1
       digits = digits + 1
       index = index + 1
@@ -8834,6 +9109,9 @@ fn invoke_core_class_method(
         }
       }
     (FiberClass, "yield") | (FiberClass, "suspend") => {
+      if name == "suspend" {
+        context.vm_suspended = true
+      }
       context.terminate_main = true
       EvaluationSucceeded(Value::null())
     }
@@ -8923,7 +9201,7 @@ fn invoke_core_class_method(
         match arguments[0] {
           NumberValue(number) => {
             let code_point = number.to_int()
-            if Double::from_int(code_point) != number ||
+            if code_point.to_double() != number ||
               code_point < 0 ||
               code_point > 0x10ffff ||
               (code_point >= 0xd800 && code_point <= 0xdfff) {
@@ -8953,7 +9231,7 @@ fn invoke_core_class_method(
         match arguments[0] {
           NumberValue(number) => {
             let byte = number.to_int()
-            if Double::from_int(byte) != number || byte < 0 || byte > 255 {
+            if byte.to_double() != number || byte < 0 || byte > 255 {
               evaluation_error(
                 InvalidOperand,
                 "String.fromByte expects an integer from 0 through 255",
@@ -9109,6 +9387,9 @@ fn invoke_method(
   span : SourceSpan,
   context : RuntimeContext,
 ) -> EvaluationResult {
+  if context.vm_suspended {
+    return EvaluationSucceeded(Value::null())
+  }
   match receiver {
     SystemValue =>
       if name == "print" || name == "write" {
@@ -9325,7 +9606,7 @@ fn read_sequence_property(
     ValueCollectionFailed(issue) => EvaluationFailed(issue)
     ValuesCollected(values) =>
       if name == "count" {
-        EvaluationSucceeded(Value::number(Double::from_int(values.length())))
+        EvaluationSucceeded(Value::number(values.length().to_double()))
       } else {
         EvaluationSucceeded(context.new_list(values))
       }
@@ -9622,7 +9903,7 @@ fn read_property(
         } else {
           EvaluationSucceeded(
             Value::number(
-              Double::from_int(context.closures[identifier].parameters.length()),
+              context.closures[identifier].parameters.length().to_double(),
             ),
           )
         }
@@ -9642,15 +9923,13 @@ fn read_property(
       match name {
         "count" =>
           EvaluationSucceeded(
-            Value::number(
-              Double::from_int(string_count_from_bytes(utf8_bytes(text))),
-            ),
+            Value::number(string_count_from_bytes(utf8_bytes(text)).to_double()),
           )
         "toString" => EvaluationSucceeded(receiver)
         "bytes" => {
           let values : Array[Value] = []
           for byte in utf8_bytes(text) {
-            values.push(Value::number(Double::from_int(byte)))
+            values.push(Value::number(byte.to_double()))
           }
           EvaluationSucceeded(
             context.new_sequence_kind(SequenceStringBytes(values)),
@@ -9673,13 +9952,13 @@ fn read_property(
       match name {
         "count" =>
           EvaluationSucceeded(
-            Value::number(Double::from_int(string_count_from_bytes(bytes))),
+            Value::number(string_count_from_bytes(bytes).to_double()),
           )
         "toString" => EvaluationSucceeded(receiver)
         "bytes" => {
           let values : Array[Value] = []
           for byte in bytes {
-            values.push(Value::number(Double::from_int(byte)))
+            values.push(Value::number(byte.to_double()))
           }
           EvaluationSucceeded(
             context.new_sequence_kind(SequenceStringBytes(values)),
@@ -9717,7 +9996,7 @@ fn read_property(
           "count" =>
             EvaluationSucceeded(
               Value::number(
-                Double::from_int(context.lists[identifier].items.length()),
+                context.lists[identifier].items.length().to_double(),
               ),
             )
           "toString" =>
@@ -9736,7 +10015,7 @@ fn read_property(
           "count" =>
             EvaluationSucceeded(
               Value::number(
-                Double::from_int(context.maps[identifier].entries.length()),
+                context.maps[identifier].entries.length().to_double(),
               ),
             )
           "toString" =>
@@ -9860,6 +10139,9 @@ fn evaluate_expression_in(
   environment : Environment,
   context : RuntimeContext,
 ) -> EvaluationResult {
+  if context.vm_suspended {
+    return EvaluationSucceeded(Value::null())
+  }
   match expression {
     FiberCallResume(_, _, _, span)
     | FiberSequenceResume(_, _, _, _, _, _, _, _, span) =>
@@ -9933,15 +10215,18 @@ fn evaluate_expression_in(
           Some(value) => return EvaluationSucceeded(value)
           None => ()
         }
-        match environment.get("this") {
-          Some(receiver) =>
-            if receiver_has_getter(receiver, name, context) {
-              return read_property(receiver, name, span, context)
-            }
-          None => ()
+        if !starts_with_uppercase(name) {
+          if environment.get("this") is Some(receiver) {
+            return read_property(receiver, name, span, context)
+          }
         }
       }
-      match environment.get(name) {
+      let binding = if environment.has_method_scope() {
+        environment.get_module_binding(name)
+      } else {
+        environment.get(name)
+      }
+      match binding {
         Some(value) => EvaluationSucceeded(value)
         None =>
           evaluation_error(
@@ -9959,21 +10244,24 @@ fn evaluate_expression_in(
             if environment.assign_method_local(name, value) {
               return EvaluationSucceeded(value)
             }
-            match environment.get("this") {
-              Some(receiver) =>
-                if instance_has_method(receiver, name + "=", 1, context) {
-                  return invoke_method(
-                    receiver,
-                    name + "=",
-                    [value],
-                    span,
-                    context,
-                  )
-                }
-              None => ()
+            if !starts_with_uppercase(name) {
+              if environment.get("this") is Some(receiver) {
+                return invoke_method(
+                  receiver,
+                  name + "=",
+                  [value],
+                  span,
+                  context,
+                )
+              }
             }
           }
-          if environment.assign(name, value) {
+          let assigned = if environment.has_method_scope() {
+            environment.assign_module_binding(name, value)
+          } else {
+            environment.assign(name, value)
+          }
+          if assigned {
             EvaluationSucceeded(value)
           } else {
             evaluation_error(
@@ -10133,8 +10421,8 @@ fn evaluate_expression_in(
             superclass,
             instance_identifier,
             method_name,
-            is_constructor
-          )
+            is_constructor,
+          ),
         ) =>
           invoke_super_constructor(
             superclass, instance_identifier, method_name, is_constructor, values,
@@ -10358,6 +10646,38 @@ fn find_runtime_module(context : RuntimeContext, name : String) -> Int32? {
 }
 
 ///|
+fn execute_host_expression(
+  expression : Expr,
+  context : RuntimeContext,
+) -> EvaluationResult {
+  let environment = Environment::new()
+  bind_core_globals(environment)
+  let function_identifier = context.closures.length()
+  context.closures.push({
+    parameters: [],
+    body: [ExpressionStatement(expression, expression.span())],
+    environment,
+    source_name: "<host>",
+    callable: "<host>",
+    alive: true,
+  })
+  let identifier = match context.new_fiber(function_identifier) {
+    FiberValue(identifier) => identifier
+    _ => abort("new_fiber must return a Fiber")
+  }
+  let root = context.fibers[identifier]
+  root.root_module = -2
+  root.environment = environment
+  root.initialized = true
+  resume_fiber_transfer_chain(
+    identifier,
+    Value::null(),
+    expression.span(),
+    context,
+  )
+}
+
+///|
 fn execute_module_source(
   name : String,
   source : String,
@@ -10443,11 +10763,41 @@ fn execute_module_source(
   }
   let previous_source = context.current_source
   context.current_source = name
-  let result = execute_statements_in(statements, environment, context)
+  // Module entry points are real Fibers too: a host may retain Fiber.current
+  // and transfer back after suspend(), including through a child call chain.
+  let function_identifier = context.closures.length()
+  context.closures.push({
+    parameters: [],
+    body: statements,
+    environment,
+    source_name: name,
+    callable: "<script>",
+    alive: true,
+  })
+  let identifier = match context.new_fiber(function_identifier) {
+    FiberValue(identifier) => identifier
+    _ => abort("new_fiber must return a Fiber")
+  }
+  let root = context.fibers[identifier]
+  root.root_module = module_index
+  root.environment = environment
+  root.initialized = true
+  let result = match
+    resume_fiber_transfer_chain(
+      identifier,
+      Value::null(),
+      SourceSpan::empty(),
+      context,
+    ) {
+    EvaluationSucceeded(value) => StatementCompleted(value)
+    EvaluationFailed(issue) => StatementFailed(issue)
+  }
   context.current_source = previous_source
   match result {
     StatementCompleted(value) => {
-      context.modules[module_index].state = 1
+      if root.state == 3 {
+        context.modules[module_index].state = 1
+      }
       ModuleExecuted(environment, value)
     }
     StatementFailed(issue) => {
@@ -10551,6 +10901,15 @@ fn execute_statement_in(
     Some(issue) => return StatementFailed(issue)
     None => ()
   }
+  execute_prepared_statement_in(statement, environment, context)
+}
+
+///|
+fn execute_prepared_statement_in(
+  statement : Stmt,
+  environment : Environment,
+  context : RuntimeContext,
+) -> StatementResult {
   match statement {
     ExpressionStatement(expression, _) =>
       match evaluate_expression_in(expression, environment, context) {
@@ -10671,7 +11030,7 @@ fn execute_statement_in(
       methods,
       class_attributes,
       is_foreign,
-      span
+      span,
     ) => {
       for index = 0; index < methods.length(); index = index + 1 {
         for other = index + 1; other < methods.length(); other = other + 1 {
@@ -11036,6 +11395,9 @@ fn mark_fiber(
   marks.fibers[identifier] = true
   let fiber = context.fibers[identifier]
   mark_closure(fiber.function_identifier, context, marks)
+  if fiber.caller > 0 {
+    mark_fiber(fiber.caller, context, marks)
+  }
   mark_environment(fiber.environment, context, marks)
   for value in fiber.arguments {
     mark_runtime_value(value, context, marks)
@@ -11284,6 +11646,9 @@ fn collect_runtime_garbage(
         is_call_frame: false,
         environment: Environment::new(),
         initialized: true,
+        root_module: -1,
+        caller: -1,
+        catches_error: false,
         state: 2,
         next_statement: 0,
         pending: None,

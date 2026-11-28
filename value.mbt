@@ -1,5 +1,6 @@
 ///|
 /// Runtime values available before object and class support is introduced.
+#derive(Eq, Debug)
 pub(all) enum CoreClass {
   ObjectClass
   BoolClass
@@ -18,7 +19,7 @@ pub(all) enum CoreClass {
   StringClass
   StringByteSequenceClass
   StringCodePointSequenceClass
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend CoreClass with Eq::{equal, not_equal}
@@ -50,6 +51,7 @@ pub fn CoreClass::name(self : CoreClass) -> String {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Value {
   NullValue
   BoolValue(Bool)
@@ -72,7 +74,7 @@ pub(all) enum Value {
   IteratorValue(Int32)
   MapEntryValue(Int32)
   SystemValue
-} derive(Eq, Debug)
+}
 
 ///|
 /// Result of converting a dynamically typed Wren value at the host boundary.

@@ -360,9 +360,9 @@ test "full heap collection reclaims temporary closures and collections" {
     @moonwren.ProgramFailed(issues, _) => fail(issues[0].message)
   }
   let stats = vm.collect_garbage()
-  assert_eq(stats.before_objects, 3)
+  assert_eq(stats.before_objects, 6)
   assert_eq(stats.reachable_objects, 1)
-  assert_eq(stats.reclaimed_objects, 2)
+  assert_eq(stats.reclaimed_objects, 5)
   assert_eq(stats.reclaimed_instances, 0)
   vm.close()
 }

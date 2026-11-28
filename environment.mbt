@@ -148,6 +148,31 @@ pub fn Environment::get(self : Environment, name : String) -> Value? {
 }
 
 ///|
+fn Environment::get_module_binding(self : Environment, name : String) -> Value? {
+  for binding in self.scopes[0].bindings {
+    if binding.name == name {
+      return Some(binding.value.val)
+    }
+  }
+  None
+}
+
+///|
+fn Environment::assign_module_binding(
+  self : Environment,
+  name : String,
+  value : Value,
+) -> Bool {
+  for binding in self.scopes[0].bindings {
+    if binding.name == name {
+      binding.value.val = value
+      return true
+    }
+  }
+  false
+}
+
+///|
 /// Replace the nearest visible binding. Returns false when the name is absent.
 pub fn Environment::assign(
   self : Environment,

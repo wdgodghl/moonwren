@@ -577,12 +577,17 @@ fn Vm::invoke_host(
       )
   }
   context.current_source = "<host>"
+  let argument_expressions = arguments.map(fn(value) {
+    Literal(value, SourceSpan::empty())
+  })
   match
-    invoke_method(
-      receiver,
-      method_name,
-      arguments,
-      SourceSpan::empty(),
+    execute_host_expression(
+      MethodCall(
+        Literal(receiver, SourceSpan::empty()),
+        method_name,
+        argument_expressions,
+        SourceSpan::empty(),
+      ),
       context,
     ) {
     EvaluationSucceeded(value) =>
@@ -637,7 +642,15 @@ pub fn Vm::get(
       )
   }
   context.current_source = "<host>"
-  match read_property(receiver, property_name, SourceSpan::empty(), context) {
+  match
+    execute_host_expression(
+      PropertyGet(
+        Literal(receiver, SourceSpan::empty()),
+        property_name,
+        SourceSpan::empty(),
+      ),
+      context,
+    ) {
     EvaluationSucceeded(value) =>
       match object_limit_issue(context, "<host>") {
         Some(issue) => ProgramFailed([issue], copy_output(context.output))

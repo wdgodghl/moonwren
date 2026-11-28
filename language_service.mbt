@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum LanguageSymbolKind {
   SymbolVariable
   SymbolClass
   SymbolMethod
   SymbolParameter
   SymbolImport
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend LanguageSymbolKind with Eq::{equal, not_equal}
@@ -14,12 +15,13 @@ pub extend LanguageSymbolKind with Eq::{equal, not_equal}
 pub extend LanguageSymbolKind with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct LanguageSymbol {
   name : String
   kind : LanguageSymbolKind
   span : SourceSpan
   container : String?
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend LanguageSymbol with Eq::{equal, not_equal}
@@ -28,10 +30,11 @@ pub extend LanguageSymbol with Eq::{equal, not_equal}
 pub extend LanguageSymbol with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct LanguageLocation {
   source_name : String
   span : SourceSpan
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend LanguageLocation with Eq::{equal, not_equal}
@@ -40,11 +43,12 @@ pub extend LanguageLocation with Eq::{equal, not_equal}
 pub extend LanguageLocation with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct LanguageTextEdit {
   source_name : String
   span : SourceSpan
   replacement : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend LanguageTextEdit with Eq::{equal, not_equal}
@@ -53,11 +57,12 @@ pub extend LanguageTextEdit with Eq::{equal, not_equal}
 pub extend LanguageTextEdit with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct LanguageHover {
   title : String
   detail : String
   span : SourceSpan
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend LanguageHover with Eq::{equal, not_equal}

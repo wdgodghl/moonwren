@@ -17,7 +17,7 @@ test "program parser handles blocks and conditionals" {
   let source = "if (true) {\n  var answer = 42\n} else {\n  var answer = 0\n}\n"
   match @moonwren.parse_program(source) {
     @moonwren.ProgramParsed(
-      [@moonwren.IfStatement(_, then_branch, Some(else_branch), _)]
+      [@moonwren.IfStatement(_, then_branch, Some(else_branch), _)],
     ) =>
       match (then_branch, else_branch) {
         (
@@ -45,7 +45,7 @@ test "program parser handles while statements" {
 test "program parser handles for statements" {
   match @moonwren.parse_program("for (item in 1..3) {\n  item\n}\n") {
     @moonwren.ProgramParsed(
-      [@moonwren.ForStatement("item", _, @moonwren.BlockStatement(_, _), _)]
+      [@moonwren.ForStatement("item", _, @moonwren.BlockStatement(_, _), _)],
     ) => ()
     _ => fail("for program should parse")
   }
@@ -84,7 +84,7 @@ test "program parser recognizes classes constructors methods and getters" {
     "}\n"
   match @moonwren.parse_program(source) {
     @moonwren.ProgramParsed(
-      [@moonwren.ClassStatement("Point", None, declarations, [], false, _)]
+      [@moonwren.ClassStatement("Point", None, declarations, [], false, _)],
     ) => {
       assert_eq(declarations.length(), 3)
       assert_true(declarations[0].is_constructor)
@@ -110,15 +110,15 @@ test "program parser records superclass names and super constructor calls" {
           [initializer, getter],
           [],
           false,
-          _
+          _,
         ),
-      ]
+      ],
     ) => {
       match initializer.body {
         [
           @moonwren.ExpressionStatement(
             @moonwren.SuperConstructorCall([_], _),
-            _
+            _,
           ),
         ] => ()
         _ => fail("expected a super constructor call")
@@ -136,8 +136,8 @@ test "parser distinguishes field access and assignment" {
       @moonwren.FieldAssign(
         "_value",
         @moonwren.Binary(@moonwren.FieldGet("_value", _), _, _, _),
-        _
-      )
+        _,
+      ),
     ) => ()
     _ => fail("expected field assignment")
   }
@@ -151,7 +151,7 @@ test "parser records static methods getters and fields" {
     "}\n"
   match @moonwren.parse_program(source) {
     @moonwren.ProgramParsed(
-      [@moonwren.ClassStatement("Registry", None, [put, value], [], false, _)]
+      [@moonwren.ClassStatement("Registry", None, [put, value], [], false, _)],
     ) => {
       assert_true(put.is_static)
       assert_true(value.is_static)
@@ -160,7 +160,7 @@ test "parser records static methods getters and fields" {
         [
           @moonwren.ExpressionStatement(
             @moonwren.StaticFieldAssign("__value", _, _),
-            _
+            _,
           ),
         ] => ()
         _ => fail("expected static field assignment")
@@ -183,11 +183,11 @@ test "program parser recognizes break and continue statements" {
               @moonwren.IfStatement(_, @moonwren.ContinueStatement(_), None, _),
               @moonwren.BreakStatement(_),
             ],
-            _
+            _,
           ),
-          _
+          _,
         ),
-      ]
+      ],
     ) => ()
     _ => fail("expected loop control statements")
   }
@@ -205,9 +205,9 @@ test "program parser recognizes imports and aliases" {
             { name: "Calculator", local_name: "Calc", },
             { name: "pi", local_name: "pi", },
           ],
-          _
+          _,
         ),
-      ]
+      ],
     ) => ()
     _ => fail("expected import declaration")
   }

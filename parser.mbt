@@ -119,7 +119,7 @@ fn parse_number_value(text : String) -> Double {
     let mut value = 0.0
     for index = 2; index < normalized.length(); index = index + 1 {
       value = value * 16.0 +
-        Double::from_int(hex_value(normalized.unsafe_get(index).to_int()))
+        hex_value(normalized.unsafe_get(index).to_int()).to_double()
     }
     return value
   }
@@ -130,7 +130,7 @@ fn parse_number_value(text : String) -> Double {
   while index < normalized.length() {
     let code = normalized.unsafe_get(index).to_int()
     if is_digit(code) {
-      value = value * 10.0 + Double::from_int(code - 48)
+      value = value * 10.0 + (code - 48).to_double()
       if after_decimal {
         decimal_digits = decimal_digits + 1
       }

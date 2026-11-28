@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+## 0.10.0 - 2026-11-28
+
+- require MoonBit 1.0.0-rc1 and verify all CI targets with
+  `1.0.0-rc1+3c0520448`;
+- stop script execution when a nested Fiber suspends the VM and retain its
+  continuation for a subsequent host operation;
+- retain distinct root Fibers and resume suspended caller chains through
+  host transfers, including errors caught by an earlier `try`;
+- end execution when a transferred Fiber without a caller completes;
+- preserve implicit getter/setter continuations and Wren method scope boundaries;
+- execute long loops and sequence callbacks without growing the host stack,
+  retain separate loop-variable cells, and validate callback arity;
+- migrate derived traits and numeric conversions to the rc1 toolchain.
+
 ## 0.9.9 - 2026-11-15
 
 - transfer control and the original error value through `Fiber.transferError`,

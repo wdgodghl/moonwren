@@ -157,11 +157,11 @@ test "for loop variables remain scoped to the loop" {
 }
 
 ///|
-test "for loops reject non-range values" {
+test "for loops report a missing iterator method on non-iterable values" {
   match @moonwren.run("for (item in 3) {\n  item\n}\n") {
     @moonwren.ProgramCompleted(_, _) => fail("program should fail")
     @moonwren.ProgramFailed(issues, _) =>
-      assert_eq(issues[0].code, @moonwren.InvalidOperand)
+      assert_eq(issues[0].code, @moonwren.UndefinedMethod)
   }
 }
 
@@ -363,11 +363,11 @@ test "uninitialized instance fields read as null" {
 }
 
 ///|
-test "class methods capture their declaration environment" {
-  let source = "var offset = 40\n" +
+test "class methods can read uppercase module variables" {
+  let source = "var Offset = 40\n" +
     "class Calculator {\n" +
     "  construct new() {}\n" +
-    "  add(value) { return offset + value }\n" +
+    "  add(value) { return Offset + value }\n" +
     "}\n" +
     "Calculator.new().add(2)\n"
   expect_program_value(source, @moonwren.Value::number(42.0))

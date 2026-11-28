@@ -1,10 +1,11 @@
 ///|
 /// A generation-checked handle for host-owned objects referenced by foreign
 /// Wren instances. It prevents stale identifiers from observing reused slots.
+#derive(Eq, Debug)
 pub(all) struct HostObjectHandle {
   slot : Int32
   generation : Int32
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend HostObjectHandle with Eq::{equal, not_equal}

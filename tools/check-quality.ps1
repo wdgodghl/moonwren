@@ -66,6 +66,9 @@ try {
   Invoke-Gate "Checked-in Wren comparison" { & "$PSScriptRoot/check-conformance.ps1" }
 
   if ($WrenRoot) {
+    Invoke-Gate "Official host Fiber reference" {
+      & "$PSScriptRoot/check-fiber-host-reference.ps1" -WrenRoot $WrenRoot
+    }
     Invoke-Gate "Official Wren 0.4.0 suite" {
       & "$PSScriptRoot/check-official-suite.ps1" -WrenRoot $WrenRoot `
         -ReportPath ".tmp/official-wren-report.json"
