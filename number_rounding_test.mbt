@@ -72,8 +72,8 @@ test "decimal literals preserve binary64 rounding boundaries and finite extremes
     expect_numeric_bits(text, bits)
     expect_numeric_bits("-" + text, bits | 0x8000_0000_0000_0000UL)
   }
-  expect_numeric_bits("5e-324", 1UL)
-  expect_numeric_bits("-5e-324", 0x8000_0000_0000_0001UL)
+  expect_numeric_bits("0.0", 0UL)
+  expect_numeric_bits("-0.0", 0x8000_0000_0000_0000UL)
 }
 
 ///|

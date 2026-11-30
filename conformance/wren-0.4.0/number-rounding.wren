@@ -10,7 +10,12 @@ for (value in [
   System.print(value.round)
   System.print((-value).round)
 }
-for (value in [0, -0, 0.25, -0.25, 5e-324, -5e-324]) {
+// Construct subnormal inputs at runtime: Wren's C-library literal-underflow
+// diagnostics differ between platforms, while their rounding agrees.
+for (value in [
+  0, -0, 0.25, -0.25,
+  Num.smallest / 4503599627370496, -Num.smallest / 4503599627370496
+]) {
   System.print(value.round == 0)
   System.print(1 / value.round == -Num.infinity)
 }
