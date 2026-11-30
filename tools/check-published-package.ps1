@@ -37,6 +37,9 @@ try {
   Push-Location $consumer
   try {
     Invoke-Checked "Resolve $module from Mooncakes" { moon add $module }
+    Invoke-Checked "Verify notices in the installed registry package" {
+      node (Join-Path $PSScriptRoot 'check-web-distribution.mjs') --source (Join-Path $consumer '.mooncakes/wdgodghl/moonwren')
+    }
 
     $dependencyManifest = Get-Content "moon.mod" -Raw
     if (-not $dependencyManifest.Contains("$module")) {

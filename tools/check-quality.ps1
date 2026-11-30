@@ -39,8 +39,10 @@ try {
   Invoke-Gate "Native CLI acceptance" { & "$PSScriptRoot/check-cli-acceptance.ps1" }
   Invoke-Gate "Browser and Node SDK" {
     & "$PSScriptRoot/build-web-demo.ps1"
+    if ($LASTEXITCODE -eq 0) { node tools/check-web-distribution.mjs web --self-test }
     if ($LASTEXITCODE -eq 0) { node web/sdk.test.mjs }
   }
+  Invoke-Gate "JavaScript SDK archive" { & "$PSScriptRoot/check-web-sdk-package.ps1" }
   if (-not $SkipBrowserE2E) {
     Invoke-Gate "Real browser acceptance" {
       if ($IsWindows -and (Test-Path "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe")) {

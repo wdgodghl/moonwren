@@ -1,9 +1,10 @@
 {
   "name": "@wdgodghl/moonwren",
-  "version": "0.10.1",
+  "version": "0.10.2",
   "description": "Wren 0.4-compatible runtime compiled from MoonBit for browsers and Node.js",
   "type": "module",
   "scripts": {
+    "prepack": "pwsh -NoLogo -NoProfile -File ../tools/build-web-demo.ps1 -Profile release",
     "test": "node sdk.test.mjs",
     "test:browser": "playwright test",
     "test:browser:deployed": "playwright test tests/deployed.spec.mjs"
@@ -16,6 +17,9 @@
     "./worker": "./worker.mjs"
   },
   "files": [
+    "LICENSE",
+    "NOTICE",
+    "THIRD_PARTY_LICENSES/",
     "moonwren.js",
     "sdk.mjs",
     "sdk.d.ts",

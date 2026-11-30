@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.10.2 - 2026-11-30
+
+- retain complete Wren MIT and MoonBit core license notices in the deployed
+  page, compiled JavaScript, static distribution, and JavaScript SDK archive;
+- share web assembly between local builds and Pages instead of maintaining
+  an independent deployment file list;
+- verify actual distribution files, SDK tarballs, and deployed HTTP responses,
+  and reject missing or truncated upstream notices before deployment.
+
 ## 0.10.1 - 2026-11-30
 
 - match Wren 0.4.0 `Num.round` behavior at half integers on both sides of zero;

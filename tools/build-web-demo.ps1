@@ -1,13 +1,21 @@
+param(
+  [ValidateSet('debug', 'release')] [string]$Profile = 'debug',
+  [string]$Destination = 'web'
+)
+
 $ErrorActionPreference = "Stop"
 $projectRoot = Split-Path -Parent $PSScriptRoot
 Push-Location $projectRoot
 try {
-  moon build --target js cmd/web_demo
-  $artifact = Get-ChildItem -LiteralPath (Join-Path $projectRoot "_build/js") -Recurse -File -Filter "web_demo.js" | Select-Object -First 1
-  if (-not $artifact) {
+  $arguments = @('build', '--target', 'js')
+  if ($Profile -eq 'release') { $arguments += '--release' }
+  & moon @arguments cmd/web_demo
+  if ($LASTEXITCODE -ne 0) { throw 'Browser build failed.' }
+  $artifact = Join-Path $projectRoot "_build/js/$Profile/build/cmd/web_demo/web_demo.js"
+  if (-not (Test-Path -LiteralPath $artifact -PathType Leaf)) {
     throw "MoonBit did not produce web_demo.js"
   }
-  Copy-Item -LiteralPath $artifact.FullName -Destination (Join-Path $projectRoot "web/moonwren.js") -Force
+  & "$PSScriptRoot/assemble-web-dist.ps1" -CompiledJavaScript $artifact -Destination $Destination
   Write-Host "Browser demo built at web/index.html"
 }
 finally {

@@ -1,7 +1,7 @@
 # Getting started
 
 This guide proves the shortest supported path from a clean MoonBit project to
-a running Wren program. MoonBit 1.0.0-rc1 or newer is required; release 0.10.1 is
+a running Wren program. MoonBit 1.0.0-rc1 or newer is required; release 0.10.2 is
 verified with `moonc 1.0.0-rc1+3c0520448`.
 
 ## Use MoonWren as a library
@@ -11,10 +11,10 @@ Create a MoonBit project and add the published package:
 ```text
 moon new moonwren-demo
 cd moonwren-demo
-moon add wdgodghl/moonwren@0.10.1
+moon add wdgodghl/moonwren@0.10.2
 ```
 
-`tools/check-published-package.ps1 -Version 0.10.1` reproduces this path from an
+`tools/check-published-package.ps1 -Version 0.10.2` reproduces this path from an
 unrelated temporary project and verifies that the dependency came from the
 registry rather than the repository checkout.
 
@@ -73,7 +73,7 @@ codes.
 To install the same CLI from Mooncakes without cloning this repository:
 
 ```text
-moon install wdgodghl/moonwren/cmd/main@0.10.1
+moon install wdgodghl/moonwren/cmd/main@0.10.2
 main --eval "System.print(6 * 7)"
 ```
 

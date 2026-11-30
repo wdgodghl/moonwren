@@ -18,3 +18,10 @@ adapted from that MIT-licensed reference behavior.
 
 The command-line package depends on moonbitlang/x, distributed under the
 Apache License 2.0 by the MoonBit project contributors.
+
+Browser, Node.js, and other compiled artifacts also include moonbitlang/core,
+distributed under Apache License 2.0 by International Digital Economy Academy.
+Its complete license and third-party notices, including its upstream notices,
+are reproduced in THIRD_PARTY_LICENSES/MoonBit-core-LICENSE.txt and
+THIRD_PARTY_LICENSES/MoonBit-core-NOTICE.txt. These notices are retained in the
+compiled JavaScript and included alongside each web and JavaScript SDK package.

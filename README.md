@@ -31,13 +31,13 @@ surface instead of silently expanding the compatibility claim.
 Add the published package to a MoonBit project:
 
 ```text
-moon add wdgodghl/moonwren@0.10.1
+moon add wdgodghl/moonwren@0.10.2
 ```
 
 Install the supported native command-line runner directly from Mooncakes:
 
 ```text
-moon install wdgodghl/moonwren/cmd/main@0.10.1
+moon install wdgodghl/moonwren/cmd/main@0.10.2
 ```
 
 The installed executable is currently named `main`; its process contract and
@@ -102,7 +102,7 @@ System.print(Meta.compileExpression("20 + 22").call())
 
 ## Development
 
-The project requires MoonBit `1.0.0-rc1` or newer. Release `0.10.1` is verified
+The project requires MoonBit `1.0.0-rc1` or newer. Release `0.10.2` is verified
 with MoonBit `1.0.0-rc1+3c0520448`.
 
 ```text
@@ -582,3 +582,7 @@ attribution and project-boundary details. The complete MIT copyright and
 permission notice for redistributed Wren 0.4.0 test inputs and adapted
 reference portions is included at
 [`THIRD_PARTY_LICENSES/Wren-LICENSE.txt`](THIRD_PARTY_LICENSES/Wren-LICENSE.txt).
+Web distributions retain these notices in the page and JavaScript, and include
+the complete license files. The same assembly and verification path covers
+Pages and the JavaScript SDK archive; see
+[`docs/web-distribution.md`](docs/web-distribution.md).

@@ -19,4 +19,8 @@ button.secondary { background: transparent; border-color: #49698e; color: #bfdbf
 button.secondary:hover { background: #102441; }
 kbd { padding: 1px 4px; border: 1px solid #ffffff55; border-radius: 4px; font: inherit; font-size: .72rem; }
 #status { margin-left: auto; color: #67e8f9; font-size: .9rem; }
+.licenses { margin-top: 32px; padding-top: 20px; border-top: 1px solid #315077; color: #93aaca; }
+.licenses summary { cursor: pointer; color: #bfdbfe; }
+.licenses a { color: #67e8f9; }
+.licenses pre { min-height: 0; box-shadow: none; font-size: 12px; }
 @media (max-width: 680px) { header { align-items: stretch; flex-direction: column; } .example-picker { width: 100%; } #status { width: 100%; margin-left: 0; } }

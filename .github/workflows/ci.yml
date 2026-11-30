@@ -59,7 +59,9 @@ jobs:
         shell: pwsh
         run: |
           ./tools/build-web-demo.ps1
+          node tools/check-web-distribution.mjs web --self-test
           node web/sdk.test.mjs
+          ./tools/check-web-sdk-package.ps1
       - name: Install browser test dependencies
         working-directory: web
         run: |
