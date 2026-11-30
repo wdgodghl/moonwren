@@ -36,6 +36,17 @@ files are marked `skip` or `nontest` and are reported separately.
 
 ## Included edge cases
 
+### Numeric rounding
+
+`Num.round` rounds to the nearest integer with half ties away from zero, as
+in the pinned Wren 0.4.0 implementation. This differs from MoonBit's native
+rounding policy. The `number-rounding` fixture compares both signs, adjacent
+binary64 values around half integers, signed zero, subnormal and large finite
+values, infinities, and NaN. Host API tests construct adjacent inputs from
+their exact IEEE-754 bits and check the returned bits on all four backends.
+Separate parsing tests verify those bits for decimal literals and
+`Num.fromString`, before testing the rounding operation itself.
+
 ### UTF-8 byte semantics
 
 The conformance suite includes multibyte code points and invalid bytes:

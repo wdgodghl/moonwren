@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.10.1 - 2026-11-30
+
+- match Wren 0.4.0 `Num.round` behavior at half integers on both sides of zero;
+- compare fractional magnitudes without an intermediate addition of 0.5,
+  preserving adjacent floating-point values, negative zero, and extreme values;
+- parse decimal literals and `Num.fromString` values with correctly rounded
+  binary64 conversion so inputs retain their position around rounding boundaries;
+- add cross-backend bit-level tests and an independently recorded Wren
+  comparison for rounding boundaries, infinities, and NaN.
+
 ## 0.10.0 - 2026-11-28
 
 - require MoonBit 1.0.0-rc1 and verify all CI targets with

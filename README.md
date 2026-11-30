@@ -31,13 +31,13 @@ surface instead of silently expanding the compatibility claim.
 Add the published package to a MoonBit project:
 
 ```text
-moon add wdgodghl/moonwren@0.10.0
+moon add wdgodghl/moonwren@0.10.1
 ```
 
 Install the supported native command-line runner directly from Mooncakes:
 
 ```text
-moon install wdgodghl/moonwren/cmd/main@0.10.0
+moon install wdgodghl/moonwren/cmd/main@0.10.1
 ```
 
 The installed executable is currently named `main`; its process contract and
@@ -102,7 +102,7 @@ System.print(Meta.compileExpression("20 + 22").call())
 
 ## Development
 
-The project requires MoonBit `1.0.0-rc1` or newer. Release `0.10.0` is verified
+The project requires MoonBit `1.0.0-rc1` or newer. Release `0.10.1` is verified
 with MoonBit `1.0.0-rc1+3c0520448`.
 
 ```text

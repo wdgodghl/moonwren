@@ -8961,30 +8961,21 @@ fn invoke_map_method(
 ///|
 fn parse_decimal_string(text : String) -> Double? {
   let characters = text.to_array()
-  if characters.length() == 0 {
+  if characters.is_empty() {
     return None
   }
   let mut index = 0
-  let mut sign = 1.0
-  if characters[index].to_int() == 45 || characters[index].to_int() == 43 {
-    if characters[index].to_int() == 45 {
-      sign = -1.0
-    }
+  if characters[index] == '-' || characters[index] == '+' {
     index = index + 1
   }
-  let mut value = 0.0
   let mut digits = 0
-  let mut fractional_digits = 0
   while index < characters.length() && is_digit(characters[index].to_int()) {
-    value = value * 10.0 + (characters[index].to_int() - 48).to_double()
     digits = digits + 1
     index = index + 1
   }
-  if index < characters.length() && characters[index].to_int() == 46 {
+  if index < characters.length() && characters[index] == '.' {
     index = index + 1
     while index < characters.length() && is_digit(characters[index].to_int()) {
-      value = value * 10.0 + (characters[index].to_int() - 48).to_double()
-      fractional_digits = fractional_digits + 1
       digits = digits + 1
       index = index + 1
     }
@@ -8993,59 +8984,27 @@ fn parse_decimal_string(text : String) -> Double? {
     return None
   }
   if index < characters.length() &&
-    (characters[index].to_int() == 69 || characters[index].to_int() == 101) {
+    (characters[index] == 'e' || characters[index] == 'E') {
     index = index + 1
-    let mut exponent_sign = 1
     if index < characters.length() &&
-      (characters[index].to_int() == 45 || characters[index].to_int() == 43) {
-      if characters[index].to_int() == 45 {
-        exponent_sign = -1
-      }
+      (characters[index] == '-' || characters[index] == '+') {
       index = index + 1
     }
-    let mut exponent = 0
-    let mut exponent_digits = 0
+    let exponent_start = index
     while index < characters.length() && is_digit(characters[index].to_int()) {
-      if exponent <= 400 {
-        exponent = exponent * 10 + characters[index].to_int() - 48
-      }
-      exponent_digits = exponent_digits + 1
       index = index + 1
     }
-    if exponent_digits == 0 {
+    if index == exponent_start {
       return None
     }
-    if exponent > 400 {
-      value = if exponent_sign > 0 {
-        if value == 0.0 {
-          0.0
-        } else {
-          @double.infinity
-        }
-      } else {
-        0.0
-      }
-    } else {
-      let mut factor = 1.0
-      for power_index = 0; power_index < exponent; power_index = power_index + 1 {
-        if exponent_sign > 0 {
-          factor = factor * 10.0
-        } else {
-          factor = factor * 0.1
-        }
-      }
-      value = value * factor
-    }
-  }
-  for digit_index = 0
-      digit_index < fractional_digits
-      digit_index = digit_index + 1 {
-    value = value / 10.0
   }
   if index != characters.length() {
-    None
-  } else {
-    Some(value * sign)
+    return None
+  }
+  Some(@string.parse_double(text[:])) catch {
+    // The decimal grammar has already been validated. Conversion overflow
+    // must reach Num.fromString's range diagnostic rather than become null.
+    _ => Some(@double.infinity)
   }
 }
 
@@ -9667,6 +9626,23 @@ fn read_core_class_property(
 }
 
 ///|
+fn wren_round(number : Double) -> Double {
+  if number == 0.0 || number.is_nan() || number.is_inf() {
+    return number
+  }
+  let magnitude = number.abs()
+  let integer = magnitude.floor()
+  // Comparing the fractional part avoids rounding an input just below 0.5
+  // up to 1 through an intermediate addition of 0.5.
+  let rounded = if magnitude - integer >= 0.5 { integer + 1.0 } else { integer }
+  if number < 0.0 {
+    -rounded
+  } else {
+    rounded
+  }
+}
+
+///|
 fn read_number_property(
   number : Double,
   name : String,
@@ -9703,7 +9679,7 @@ fn read_number_property(
     "isNan" => EvaluationSucceeded(Value::bool(number.is_nan()))
     "log" => EvaluationSucceeded(Value::number(@math.ln(number)))
     "log2" => EvaluationSucceeded(Value::number(@math.log2(number)))
-    "round" => EvaluationSucceeded(Value::number(number.round()))
+    "round" => EvaluationSucceeded(Value::number(wren_round(number)))
     "sign" =>
       EvaluationSucceeded(
         Value::number(

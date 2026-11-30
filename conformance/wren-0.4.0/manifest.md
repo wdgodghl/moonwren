@@ -8,6 +8,7 @@
 | Input | Official Wren 0.4.0 output | MoonWren expectation |
 | --- | --- | --- |
 | `string-byte-offsets.wren` | `string-byte-offsets.out` | exact match |
+| `number-rounding.wren` | `number-rounding.out` | exact match; signed half ties, adjacent binary64 values, signed zero, finite extremes, infinity and NaN |
 | `fiber-callback-suspension.wren` | `fiber-callback-suspension.out` | exact match |
 | `fiber-abort-value.wren` | `fiber-abort-value.out` | exact match; abort payload identity across nested calls |
 | `fiber-transfer-error.wren` | `fiber-transfer-error.out` | exact match; error transfer, protected target, sender resumption and null payload |

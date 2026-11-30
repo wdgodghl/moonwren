@@ -123,65 +123,9 @@ fn parse_number_value(text : String) -> Double {
     }
     return value
   }
-  let mut index = 0
-  let mut value = 0.0
-  let mut decimal_digits = 0
-  let mut after_decimal = false
-  while index < normalized.length() {
-    let code = normalized.unsafe_get(index).to_int()
-    if is_digit(code) {
-      value = value * 10.0 + (code - 48).to_double()
-      if after_decimal {
-        decimal_digits = decimal_digits + 1
-      }
-      index = index + 1
-    } else if code == 46 {
-      after_decimal = true
-      index = index + 1
-    } else {
-      break
-    }
+  @string.parse_double(normalized[:]) catch {
+    _ => @double.infinity
   }
-  let mut explicit_exponent = 0
-  if index < normalized.length() &&
-    (
-      normalized.unsafe_get(index).to_int() == 69 ||
-      normalized.unsafe_get(index).to_int() == 101
-    ) {
-    index = index + 1
-    let mut sign = 1
-    if index < normalized.length() &&
-      normalized.unsafe_get(index).to_int() == 45 {
-      sign = -1
-      index = index + 1
-    } else if index < normalized.length() &&
-      normalized.unsafe_get(index).to_int() == 43 {
-      index = index + 1
-    }
-    while index < normalized.length() {
-      explicit_exponent = explicit_exponent * 10 +
-        normalized.unsafe_get(index).to_int() -
-        48
-      index = index + 1
-    }
-    if sign < 0 {
-      explicit_exponent = -explicit_exponent
-    }
-  }
-  let exponent = explicit_exponent - decimal_digits
-  let mut power = 0
-  if exponent < 0 {
-    while power < -exponent {
-      value = value / 10.0
-      power = power + 1
-    }
-  } else {
-    while power < exponent {
-      value = value * 10.0
-      power = power + 1
-    }
-  }
-  value
 }
 
 ///|
