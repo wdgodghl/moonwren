@@ -64,6 +64,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     assert.equal(result.ok, true);
     assert.equal(result.output[0], "42");
     assert.match(result.output[1], /^[0-9]$/);
+    const unicode = api.evaluate('var s = "你好"\nvar m = {}\nm[s.trim("他")] = 42\nSystem.print(s.trim("他"))\nSystem.print(m[s])');
+    assert.equal(unicode.ok, true);
+    assert.deepEqual(unicode.output, ["你好", "42"]);
   }
   console.log(`${source ? "Source package" : sdk ? "SDK archive" : "Web distribution"} complete-license verification passed.`);
 }

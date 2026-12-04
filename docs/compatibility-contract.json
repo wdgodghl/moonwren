@@ -13,6 +13,7 @@
     {"id":"resolver","level":"supported","evidence":["interpreter_test.mbt","resolver.mbt"]},
     {"id":"expressions-control-flow","level":"supported","evidence":["evaluator_test.mbt","interpreter_test.mbt"]},
     {"id":"core-library","level":"supported","evidence":["core_library_test.mbt","value_test.mbt"]},
+    {"id":"string-byte-semantics","level":"supported","evidence":["core_library_test.mbt","tools/check-string-semantics.ps1","tools/check-string-semantics.mjs","conformance/wren-0.4.0/string-unicode-trim.wren"]},
     {"id":"functions-classes","level":"supported","evidence":["interpreter_test.mbt"]},
     {"id":"fibers","level":"supported","evidence":["fiber_test.mbt","async_task_test.mbt","vm_resilience_test.mbt"]},
     {"id":"modules","level":"supported","evidence":["interpreter_test.mbt","conformance/wren-0.4.0"]},

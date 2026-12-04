@@ -8,6 +8,8 @@
 | Input | Official Wren 0.4.0 output | MoonWren expectation |
 | --- | --- | --- |
 | `string-byte-offsets.wren` | `string-byte-offsets.out` | exact match |
+| `string-unicode-trim.wren` | `string-unicode-trim.out` | exact match; multibyte trim boundaries, original Map keys, structural code-point decoding, and byte-offset splitting |
+| `collection-live-views.wren` | `collection-live-views.out` | exact match; live Map views, helper class identity, and List iteration |
 | `number-rounding.wren` | `number-rounding.out` | exact match; signed half ties, adjacent binary64 values, signed zero, finite extremes, infinity and NaN |
 | `fiber-callback-suspension.wren` | `fiber-callback-suspension.out` | exact match |
 | `fiber-abort-value.wren` | `fiber-abort-value.out` | exact match; abort payload identity across nested calls |

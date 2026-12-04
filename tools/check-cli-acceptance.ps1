@@ -72,6 +72,16 @@ function Invoke-CliCase {
 Invoke-CliCase -Name "bundled default" -ExpectedExitCode 0 -ExpectedStdout "55"
 Invoke-CliCase -Name "eval" -Arguments @("--eval", "System.print(40 + 2)") `
   -ExpectedExitCode 0 -ExpectedStdout "42"
+$unicodeSource = @'
+var original = "你好"
+var values = {}
+values[original.trim("他")] = 42
+System.print(original.trim("他"))
+System.print(values[original])
+'@
+Invoke-CliCase -Name "Unicode trim and original Map key" `
+  -Arguments @("--eval", $unicodeSource) `
+  -ExpectedExitCode 0 -ExpectedStdout "你好`n42"
 Invoke-CliCase -Name "relative module imports" `
   -Arguments @((Join-Path $root "examples/modules/main.wren")) `
   -ExpectedExitCode 0 -ExpectedStdout "hello from an imported module`n42"
@@ -88,5 +98,5 @@ if (Test-Path -LiteralPath $missing) {
 Invoke-CliCase -Name "missing entry file" -Arguments @($missing) `
   -ExpectedExitCode 66 -StdoutContains "cannot read source file:"
 
-Write-Host "CLI acceptance gate passed with six real process cases."
+Write-Host "CLI acceptance gate passed with seven real process cases."
 

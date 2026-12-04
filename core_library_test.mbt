@@ -103,13 +103,138 @@ test "Num.fromString accepts decimals and rejects malformed input" {
 }
 
 ///|
-test "String search and trim overloads use character indexes" {
+test "String search uses byte indexes and ASCII trim overloads work" {
   let source = "System.print(\"  moon  \".trim())\n" +
     "System.print(\"xxmoonxy\".trim(\"xy\"))\n" +
     "System.print(\"banana\".indexOf(\"na\"))\n" +
     "System.print(\"banana\".indexOf(\"na\", 3))\n" +
     "System.print(\"banana\".indexOf(\"ba\", -6))\n"
   expect_core_output(source, ["moon", "moon", "2", "4", "0"])
+}
+
+///|
+test "Unicode trim preserves distinct code points and original Map keys" {
+  let source = "for (pair in [[\"你好\", \"他\"], [\"é\", \"ø\"], [\"😀\", \"😁\"], [\"你\", \"ࠀ\"]]) {\n" +
+    "  var original = pair[0]\n" +
+    "  for (result in [original.trim(pair[1]), original.trimStart(pair[1]), original.trimEnd(pair[1])]) {\n" +
+    "    var values = {}\n" +
+    "    values[result] = 42\n" +
+    "    System.print(result == original)\n" +
+    "    System.print(values[original])\n" +
+    "  }\n" +
+    "}\n"
+  let expected : Array[String] = []
+  for _ in 0..<12 {
+    expected.push("true")
+    expected.push("42")
+  }
+  expect_core_output(source, expected)
+}
+
+///|
+test "Unicode trim removes complete code points at either edge" {
+  let source = "var text = \"你你A好好\"\n" +
+    "System.print(text.trim(\"你好\"))\n" +
+    "System.print(text.trimStart(\"你好\"))\n" +
+    "System.print(text.trimEnd(\"你好\"))\n" +
+    "System.print(\"😀éAé😀\".trim(\"é😀\"))\n" +
+    "System.print(\"你好\".trim(\"\"))\n" +
+    "System.print(\"你好\".trim(\"你好\").bytes.toList)\n" +
+    "System.print(\" 你好 \".trim())\n"
+  expect_core_output(source, [
+    "A", "A好好", "你你A", "A", "你好", "[]", "你好",
+  ])
+}
+
+///|
+test "String iteration skips orphan continuation bytes like Wren" {
+  let source = "var text = \"A\" + String.fromByte(128) + String.fromByte(129) + \"B\"\n" +
+    "System.print(text.bytes.toList)\n" +
+    "System.print(text.count)\n" +
+    "System.print(text.codePoints.toList)\n" +
+    "System.print(text.map { |v| v.bytes.toList }.toList)\n" +
+    "System.print(text.codePoints[1])\n" +
+    "System.print(text[1].bytes.toList)\n" +
+    "System.print(text[0..-1].bytes.toList)\n" +
+    "System.print(text.trim(\"\").bytes.toList)\n"
+  expect_core_output(source, [
+    "[65, 128, 129, 66]", "2", "[65, 66]", "[[65], [66]]", "-1", "[128]", "[65, 66]",
+    "[65, 66]",
+  ])
+}
+
+///|
+test "String code point views retain Wren structural decoding" {
+  let source = "var overlong = String.fromByte(192) + String.fromByte(160)\n" +
+    "System.print(overlong.bytes.toList)\n" +
+    "System.print(overlong.codePoints.toList)\n" +
+    "System.print(overlong[0].bytes.toList)\n" +
+    "for (point in [55296, 57343, 1114111]) {\n" +
+    "  var text = String.fromCodePoint(point)\n" +
+    "  System.print(text.bytes.toList)\n" +
+    "  System.print(text.codePoints.toList)\n" +
+    "  var values = {}\n" +
+    "  values[text] = 42\n" +
+    "  System.print(values[String.fromCodePoint(point)])\n" +
+    "}\n"
+  expect_core_output(source, [
+    "[192, 160]", "[32]", "[32]", "[237, 160, 128]", "[55296]", "42", "[237, 191, 191]",
+    "[57343]", "42", "[244, 143, 191, 191]", "[1114111]", "42",
+  ])
+}
+
+///|
+test "String split and replacement use code point aware byte slices" {
+  let source = "var text = \"AéB\"\n" +
+    "var separator = String.fromByte(169)\n" +
+    "System.print(text.split(separator).map { |v| v.bytes.toList }.toList)\n" +
+    "System.print(text.replace(separator, \"X\").bytes.toList)\n" +
+    "System.print(text[2..0].bytes.toList)\n" +
+    "System.print(text[1..1].bytes.toList)\n"
+  expect_core_output(source, [
+    "[[65, 195, 169], [66]]", "[65, 195, 169, 88, 66]", "[195, 169, 65]", "[195, 169]",
+  ])
+}
+
+///|
+test "Map views reflect replacement removal and clearing with correct types" {
+  let source = "var map = {\"a\": 1}\n" +
+    "var keys = map.keys\n" +
+    "var values = map.values\n" +
+    "map[\"a\"] = 42\n" +
+    "map[\"b\"] = 2\n" +
+    "System.print(keys.count)\n" +
+    "System.print(values.contains(42))\n" +
+    "System.print(keys.type.name)\n" +
+    "System.print(values.type.name)\n" +
+    "System.print(keys is MapKeySequence)\n" +
+    "System.print(values is MapValueSequence)\n" +
+    "map.remove(\"b\")\n" +
+    "System.print(keys.count)\n" +
+    "map.clear()\n" +
+    "System.print(keys.count)\n" +
+    "System.print(values.count)\n"
+  expect_core_output(source, [
+    "2", "true", "MapKeySequence", "MapValueSequence", "true", "true", "1", "0",
+    "0",
+  ])
+}
+
+///|
+test "String range based operations preserve surrogate encodings" {
+  let source = "var text = \"A\" + String.fromCodePoint(55317) + \"B\"\n" +
+    "System.print(text[0..-1].bytes.toList)\n" +
+    "System.print(text[-1..0].bytes.toList)\n" +
+    "System.print(text.trim(\"x\").bytes.toList)\n" +
+    "System.print(text.trimStart(\"x\").bytes.toList)\n" +
+    "System.print(text.trimEnd(\"x\").bytes.toList)\n" +
+    "System.print(text.split(\"x\")[0].bytes.toList)\n" +
+    "System.print(text.replace(\"x\", \"y\").bytes.toList)\n"
+  expect_core_output(source, [
+    "[65, 237, 160, 149, 66]", "[66, 237, 160, 149, 65]", "[65, 237, 160, 149, 66]",
+    "[65, 237, 160, 149, 66]", "[65, 237, 160, 149, 66]", "[65, 237, 160, 149, 66]",
+    "[65, 237, 160, 149, 66]",
+  ])
 }
 
 ///|

@@ -105,6 +105,9 @@ jobs:
       - name: Run official Wren 0.4.0 language and core suite
         shell: pwsh
         run: ./tools/check-official-suite.ps1 -WrenRoot .official-wren -ReportPath .tmp/official-wren-report.json
+      - name: Compare Unicode and arbitrary-byte string behavior
+        shell: pwsh
+        run: ./tools/check-string-semantics.ps1 -WrenRoot .official-wren
       - name: Verify suspended host calls against official Wren
         shell: pwsh
         run: ./tools/check-fiber-host-reference.ps1 -WrenRoot .official-wren
@@ -124,6 +127,7 @@ jobs:
             web/playwright-report
             web/test-results
             .tmp/coverage-summary.txt
+            .tmp/string-semantics/report.json
           if-no-files-found: warn
 
   compiler-requirement:

@@ -1,0 +1,70 @@
+# Wren 0.4.0 implementation audit
+
+The reference remains commit `4a18fc489f9ea3d253b20dd40f4cdad0d6bb40eb`.
+This inventory maps the fixed language and embedding target to implementation
+and executable evidence. An implementation entry does not establish equivalence
+for every possible input. The target is unchanged by the coverage of a test.
+
+| Target area | Implementation | Executable evidence |
+| --- | --- | --- |
+| Scanning, literals, comments, interpolation, source positions | `lexer.mbt`, `source.mbt` | `lexer_test.mbt`, `source_test.mbt`, official language suite |
+| Recursive-descent parser and AST | `parser.mbt`, `ast.mbt` | `parser_test.mbt`, `program_parser_test.mbt`, official language suite |
+| Lexical scope, expressions, branches, loops, closures | `resolver.mbt`, `evaluator.mbt` | `evaluator_test.mbt`, `interpreter_test.mbt`, official language suite |
+| Classes, inheritance, static members, this, super, operators | `evaluator.mbt` | `interpreter_test.mbt`, `fiber_test.mbt`, official language suite |
+| List, Map, Range, Sequence, Num, String, System | `evaluator.mbt`, `value.mbt` | `core_library_test.mbt`, `value_test.mbt`, official core suite |
+| UTF-8 bytes, invalid bytes, byte offsets, code-point views | String kernel in `evaluator.mbt` | `string-unicode-trim`, `string-byte-offsets`, systematic String differential |
+| Module loading, caching, cyclic-load diagnostics | `interpreter.mbt`, module evaluator | `interpreter_test.mbt`, module differential fixtures |
+| Fiber values, call, yield, transfer, suspend, error propagation | Fiber continuations in `evaluator.mbt` | `fiber_test.mbt`, `fiber-*` differential fixtures, independent reference embedding host |
+| Suspension through functions, methods, getters, operators, constructors, iteration and callbacks | Expression and statement continuations | `fiber_test.mbt`, `fiber-iterator-protocol`, lazy-consumer and reduction fixtures |
+| Foreign methods/classes, handles, finalization | `foreign.mbt`, `embedding_api.mbt`, persistent VM | `foreign_test.mbt`, `embedding_api_test.mbt`, `vm_test.mbt`, `vm_resilience_test.mbt` |
+| Output capture, diagnostic categories and cross-module frames | Runtime context, `diagnostic.mbt`, `source.mbt` | `interpreter_test.mbt`, `foreign_test.mbt`, CLI acceptance |
+| Step/depth limits and persistent host state | `interpreter.mbt`, persistent VM | `vm_test.mbt`, `vm_resilience_test.mbt`, VM soak |
+| CLI, embedding API, examples and reproducible installation | `cmd/main`, public module API, `examples` | CLI acceptance, public API gate, external installed-package acceptance |
+| Optional random/meta modules | `optional_modules.mbt` | `optional_modules_test.mbt`, `standard_modules_test.mbt`, SDK archive execution |
+| Build, check, tests, browsers and package distribution | `.github/workflows` | full quality gate, CI, Pages, published-package acceptance |
+
+## Unicode regression and allocator probes
+
+The earlier trim kernel compared encoding bytes independently. Different code
+points sharing a leading or trailing byte could corrupt a valid string. The
+corrected kernel compares code points and retains complete byte sequences.
+Related checks cover live Map views and their source Map's reachability.
+
+The systematic gate executes identical Wren programs in MoonWren and an
+independent host compiled against the pinned official VM. Results use numeric
+byte lists rather than terminal text, preventing NUL or replacement characters
+from hiding differences. Every input is also run against the reference with
+new allocation bytes filled with `0xa5` and `0x5a`.
+
+Some malformed-string range operations in the reference calculate an allocation
+length from leading-byte widths but write only decoded code points. The
+unwritten bytes then appear in the returned string. For example, slicing a
+one-byte truncated `0xc0` string returns two allocator-dependent bytes. The
+test host changes no Wren VM code: only the documented allocation callback is
+changed. Different bytes in these runs demonstrate that no portable byte-for-
+byte expected value exists for that observation.
+
+Such observations are retained in `.tmp/string-semantics/report.json` under
+`allocationDependentObservations` and example outputs, separately from
+`comparedObservations` and `mismatchCount`. They are neither counted as passing
+nor used to exclude an entire language feature. Allocator-dependent output for
+valid UTF-8, or outside the known allocating String operations, fails the gate.
+MoonWren uses initialized storage and preserves unmatched non-continuation
+bytes instead of reproducing an upstream memory disclosure.
+
+The reference search kernel also allocates 255 shift-table entries but can
+index entry 255. Cases that could reach that out-of-bounds access are reported
+as `unsafeReferenceSearchCases`, not executed in the reference and not counted
+as reference passes. MoonWren still executes their byte searches and is checked
+independently against raw-byte search results. This does not remove invalid
+bytes or String search from the implementation target.
+
+## Interpreting the evidence
+
+The official suite, differential fixtures, generated probes, embedding tests,
+and actual distributed artifacts cover different failure modes. None alone
+proves universal source-language equivalence. New counterexamples remain bugs
+against the fixed target, rather than grounds to narrow that target.
+
+The C ABI, bytecode format, collector timing, performance and the separate
+`wren_cli` operating-system extensions remain the original explicit exclusions.

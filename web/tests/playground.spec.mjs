@@ -36,6 +36,18 @@ test("runs Fiber and UTF-8 examples", async ({ page }) => {
   await expect(page.locator("#output")).toHaveText("12\n16\n你\n=> 你");
 });
 
+test("preserves Unicode trim results as original Map keys", async ({ page }) => {
+  await page.locator("#source").fill(`var original = "你好"
+var values = {}
+values[original.trim("他")] = 42
+System.print(original.trim("他"))
+System.print(original.trimStart("他") == original)
+System.print(original.trimEnd("他") == original)
+System.print(values[original])`);
+  await page.locator("#run").click();
+  await expect(page.locator("#output")).toHaveText("你好\ntrue\ntrue\n42\n=> 42");
+});
+
 test("preserves shared source and resets the playground", async ({ page }) => {
   const shared = "System.print(6 * 7)";
   await page.locator("#source").fill(shared);

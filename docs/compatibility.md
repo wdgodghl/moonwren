@@ -72,10 +72,10 @@ List and Map values use runtime identity, so two separately allocated
 collections are not equal even when their contents match. Map lookup is
 deterministic and returns `null` for a missing key. Keys must be immutable core
 values or class values, and a repeated literal key replaces the earlier value.
-Map iteration yields key/value entry objects in deterministic insertion order;
-its `keys` and `values` getters preserve the same order in immutable sequence
-snapshots. List iteration snapshots the elements present when the loop begins,
-which prevents mutation during a loop from silently extending that loop.
+Map iteration yields key/value entry objects. Wren leaves Map order undefined;
+MoonWren currently uses insertion order. The `keys` and `values` getters retain
+the source Map and reflect later additions, replacements, removals, and clearing.
+List iteration reads the live list through its iteration protocol.
 Collection text conversion has a depth bound so recursive structures remain
 printable.
 
@@ -90,7 +90,11 @@ sequence preserves the selected byte. `bytes` and `codePoints` support direct
 byte-offset subscripting, including `-1` for a continuation or invalid byte,
 and `String.fromByte` preserves every value through 255. Iteration still emits
 complete code points. Byte-based range slicing includes valid code points whose
-leading byte lies in the range and preserves standalone invalid bytes. Normal
+leading byte lies in the range. Orphan continuation bytes are skipped during
+iteration and range slicing. Where the upstream range implementation observes
+unwritten heap bytes, MoonWren retains unmatched non-continuation bytes safely;
+see the allocator-probe accounting in
+[`compatibility-audit.md`](compatibility-audit.md). Normal
 and byte-assembled strings compare and combine using the stored bytes.
 
 Fiber bodies keep a persistent captured environment and resume values through

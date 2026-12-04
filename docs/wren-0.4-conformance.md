@@ -30,9 +30,11 @@ This is a fixed compatibility endpoint, not an open-ended promise to add
 features gradually. The feature matrix in `compatibility.md` records current
 progress separately from this endpoint.
 
-The endpoint is currently satisfied for the upstream source-language suite:
+The upstream source-language suite currently reports:
 779 runnable `language` and `core` cases pass, with 0 failures; 22 upstream
-files are marked `skip` or `nontest` and are reported separately.
+files are marked `skip` or `nontest` and are reported separately. These finite
+results are compatibility evidence, not proof of equivalence for every possible
+source program. The fixed endpoint above remains the target.
 
 ## Included edge cases
 
@@ -48,6 +50,13 @@ Separate parsing tests verify those bits for decimal literals and
 `Num.fromString`, before testing the rounding operation itself.
 
 ### UTF-8 byte semantics
+
+`trim(chars)`, `trimStart(chars)`, and `trimEnd(chars)` match code points, not
+individual UTF-8 bytes. `string-unicode-trim` checks distinct characters that
+share encoding bytes, all three operations, and lookup through the original
+Map key. The systematic string gate also covers byte-assembled strings,
+continuation-byte iteration, structural code-point decoding, slicing, split,
+replacement, and original-byte Map lookup.
 
 The conformance suite includes multibyte code points and invalid bytes:
 

@@ -8,7 +8,7 @@ Every layer below answers a different question and is required before release.
 | Layer | Command | Evidence |
 | --- | --- | --- |
 | Formatting and static checks | `moon fmt --check`; `moon check --target all --deny-warn` | Source is accepted without warnings on every supported MoonBit target. |
-| MoonBit tests | `moon test --target all --deny-warn` | 336 behavioral tests pass independently on wasm, wasm-gc, JavaScript, and native, including persistent-VM combination invariants. |
+| MoonBit tests | `moon test --target all --deny-warn` | 371 behavioral tests pass independently on wasm, wasm-gc, JavaScript, and native, including persistent-VM combination invariants. |
 | Native CLI acceptance | `tools/check-cli-acceptance.ps1` | Real process output, imports, diagnostics, and exit codes match the documented CLI contract. |
 | Browser/Node smoke | `tools/build-web-demo.ps1`; `node web/sdk.test.mjs` | The generated JavaScript artifact can be consumed by Node.js. |
 | Real browser acceptance | `tools/check-browser-e2e.ps1` | Chromium, Firefox, and WebKit execute the UI, diagnostics, sharing, examples, and module Worker contract. |
@@ -19,6 +19,7 @@ Every layer below answers a different question and is required before release.
 | Persistent VM soak | `tools/check-vm-soak.ps1` | 10,000 calls preserve cumulative state while temporary collections and foreign objects are reclaimed within a fixed reachable-object bound. CI uses `-Quick`; the daily workflow runs the full profile. |
 | Independent application | run `tools/check.ps1` in `moonwren-json-pipeline` | A separate project resolves MoonWren only from Mooncakes and processes JSONL through a persistent, bounded VM with host callbacks. |
 | Official upstream suite | `tools/check-official-suite.ps1 -WrenRoot <wren-0.4.0>` | All 779 adopted `language` and `core` cases pass; 22 upstream `skip`/`nontest` files are reported separately. |
+| Systematic String differential | `tools/check-string-semantics.ps1 -WrenRoot <wren-0.4.0>` | Unicode and arbitrary-byte observations are compared exactly. Upstream results that vary with allocator fill are reported separately and never counted as compatibility passes. |
 | Performance smoke | `tools/check-performance.ps1 -SmokeOnly` | Six benchmark metrics execute and broad AST/bytecode sanity ratios hold. |
 | Documentation and release metadata | `tools/check-doc-links.ps1`; `tools/check-release-metadata.ps1` | Local links resolve and the package, SDK, README, changelog, compiler floor, and CI pins agree. |
 | Public API and repository hygiene | `tools/check-public-api.ps1`; `tools/check-repository-hygiene.ps1` | Public symbols cannot drift silently and tracked files exclude common credentials, private paths, and transcripts. |
@@ -68,8 +69,8 @@ change, not routine dependency maintenance.
 ## Release checklist
 
 - working tree contains only intended changes;
-- compiler is at least 0.10.16 and matches the CI pin used for verification;
-- CI rejects a declared or installed compiler below 0.10.16 and runs the full
+- compiler is at least 1.0.0-rc1 and matches the CI pin used for verification;
+- CI rejects a declared or installed compiler below 1.0.0-rc1 and runs the full
   suite with the reproducibly pinned release toolchain;
 - the full local gate and GitHub CI pass;
 - package version, SDK version, README install command, and changelog agree;

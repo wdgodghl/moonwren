@@ -68,6 +68,9 @@ try {
   Invoke-Gate "Checked-in Wren comparison" { & "$PSScriptRoot/check-conformance.ps1" }
 
   if ($WrenRoot) {
+    Invoke-Gate "Official String byte and Unicode reference" {
+      & "$PSScriptRoot/check-string-semantics.ps1" -WrenRoot $WrenRoot
+    }
     Invoke-Gate "Official host Fiber reference" {
       & "$PSScriptRoot/check-fiber-host-reference.ps1" -WrenRoot $WrenRoot
     }

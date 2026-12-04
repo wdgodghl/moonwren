@@ -91,9 +91,9 @@ priv struct RuntimeMapEntryValue {
 ///|
 priv enum RuntimeSequenceKind {
   SequenceSnapshot(Array[Value])
-  SequenceMapView(Array[Value], String)
+  SequenceMapView(Int32, String)
   SequenceStringBytes(Array[Value])
-  SequenceStringCodePoints(Array[Value], Array[Value])
+  SequenceStringCodePoints(Array[Value], Array[Value], Array[Int32])
   SequenceMap(Value, Int32)
   SequenceWhere(Value, Int32)
   SequenceSkip(Value, Int32)
@@ -791,7 +791,7 @@ fn runtime_value_to_text(
           }
           SequenceMapView(_, class_name) => "instance of " + class_name
           SequenceStringBytes(_) => "<sequence>"
-          SequenceStringCodePoints(_, _) => "<sequence>"
+          SequenceStringCodePoints(_, _, _) => "<sequence>"
           SequenceMap(_, _) => "instance of MapSequence"
           SequenceWhere(_, _) => "instance of WhereSequence"
           SequenceSkip(_, _) => "instance of SkipSequence"
@@ -1385,8 +1385,12 @@ fn core_class_for_value(value : Value, context : RuntimeContext) -> Value {
     SequenceValue(identifier) =>
       if identifier >= 0 && identifier < context.sequences.length() {
         match context.sequences[identifier].kind {
+          SequenceMapView(_, "MapKeySequence") =>
+            Value::core_class(MapKeySequenceClass)
+          SequenceMapView(_, "MapValueSequence") =>
+            Value::core_class(MapValueSequenceClass)
           SequenceStringBytes(_) => Value::core_class(StringByteSequenceClass)
-          SequenceStringCodePoints(_, _) =>
+          SequenceStringCodePoints(_, _, _) =>
             Value::core_class(StringCodePointSequenceClass)
           _ => Value::core_class(SequenceClass)
         }
@@ -1442,8 +1446,11 @@ fn value_is_core_class(
         true
       } else if identifier >= 0 && identifier < context.sequences.length() {
         match context.sequences[identifier].kind {
+          SequenceMapView(_, "MapKeySequence") => target == MapKeySequenceClass
+          SequenceMapView(_, "MapValueSequence") =>
+            target == MapValueSequenceClass
           SequenceStringBytes(_) => target == StringByteSequenceClass
-          SequenceStringCodePoints(_, _) =>
+          SequenceStringCodePoints(_, _, _) =>
             target == StringCodePointSequenceClass
           _ => false
         }
@@ -2602,15 +2609,13 @@ fn read_string_range(
   let result : Array[Int32] = []
   let mut remaining = count
   while remaining > 0 {
-    match decode_utf8_at(bytes, index) {
-      Some((_, width)) =>
-        for offset = 0; offset < width; offset = offset + 1 {
-          result.push(bytes[index + offset])
-        }
-      None =>
-        if !byte_is_valid_continuation_at(bytes, index) {
-          result.push(bytes[index])
-        }
+    let code_point = wren_code_point_at(bytes, index)
+    if code_point >= 0 {
+      for byte in string_bytes_from_code_point(code_point) {
+        result.push(byte)
+      }
+    } else if !is_continuation_byte(bytes[index]) {
+      result.push(bytes[index])
     }
     index = index + step
     remaining = remaining - 1
@@ -2700,7 +2705,7 @@ fn read_subscript(
         let indexed = match context.sequences[identifier].kind {
           SequenceSnapshot(items) => items
           SequenceStringBytes(items) => items
-          SequenceStringCodePoints(items, _) => items
+          SequenceStringCodePoints(items, _, _) => items
           _ =>
             return evaluation_error(
               InvalidOperand,
@@ -2974,44 +2979,9 @@ fn indexed_string_view_iterator(
 }
 
 ///|
-fn code_point_width(code_point : Int32) -> Int32 {
-  if code_point <= 0x7f {
-    1
-  } else if code_point <= 0x7ff {
-    2
-  } else if code_point <= 0xffff {
-    3
-  } else {
-    4
-  }
-}
-
-///|
-fn code_point_index_is_continuation(
-  items : Array[Value],
-  index : Int32,
-) -> Bool {
-  for distance = 1; distance <= 3; distance = distance + 1 {
-    let start = index - distance
-    if start < 0 {
-      break
-    }
-    match items[start] {
-      NumberValue(code_point) => {
-        let value = code_point.to_int()
-        if value >= 0 && code_point_width(value) > distance {
-          return true
-        }
-      }
-      _ => ()
-    }
-  }
-  false
-}
-
-///|
 fn code_point_view_iterator(
   items : Array[Value],
+  bytes : Array[Int32],
   name : String,
   arguments : Array[Value],
   span : SourceSpan,
@@ -3050,8 +3020,7 @@ fn code_point_view_iterator(
         return EvaluationSucceeded(Value::bool(false))
       }
       let mut next = current + 1
-      while next < items.length() &&
-            code_point_index_is_continuation(items, next) {
+      while next < items.length() && is_continuation_byte(bytes[next]) {
         next = next + 1
       }
       if next < items.length() {
@@ -3130,7 +3099,7 @@ fn string_iterator(
         return EvaluationSucceeded(Value::bool(false))
       }
       let mut next = current + 1
-      while next < bytes.length() && byte_is_valid_continuation_at(bytes, next) {
+      while next < bytes.length() && is_continuation_byte(bytes[next]) {
         next = next + 1
       }
       if next < bytes.length() {
@@ -3244,18 +3213,58 @@ fn decode_utf8_at(bytes : Array[Int32], index : Int32) -> (Int32, Int32)? {
 }
 
 ///|
-fn byte_is_valid_continuation_at(bytes : Array[Int32], index : Int32) -> Bool {
-  for distance = 1; distance <= 3; distance = distance + 1 {
-    let start = index - distance
-    if start < 0 {
-      break
-    }
-    match decode_utf8_at(bytes, start) {
-      Some((_, width)) => if start + width > index { return true }
-      None => ()
-    }
+/// Wren's code-point view accepts structurally complete sequences, including
+/// overlong encodings and surrogate code points. Storage conversion continues
+/// to use the strict decoder above so that it never changes the original bytes.
+fn wren_code_point_at(bytes : Array[Int32], index : Int32) -> Int32 {
+  if index < 0 || index >= bytes.length() {
+    return -1
   }
-  false
+  let first = bytes[index]
+  if first < 0x80 {
+    return first
+  }
+  let width = if first >= 0xc0 && first <= 0xdf {
+    2
+  } else if first >= 0xe0 && first <= 0xef {
+    3
+  } else if first >= 0xf0 && first <= 0xf7 {
+    4
+  } else {
+    return -1
+  }
+  if index + width > bytes.length() {
+    return -1
+  }
+  let mut value = first & (0x7f >> width)
+  for offset = 1; offset < width; offset = offset + 1 {
+    let byte = bytes[index + offset]
+    if !is_continuation_byte(byte) {
+      return -1
+    }
+    value = (value << 6) | (byte & 0x3f)
+  }
+  value
+}
+
+///|
+fn string_bytes_from_code_point(code : Int32) -> Array[Int32] {
+  if code < 0 || code > 0x10ffff {
+    []
+  } else if code <= 0x7f {
+    [code]
+  } else if code <= 0x7ff {
+    [0xc0 | (code >> 6), 0x80 | (code & 0x3f)]
+  } else if code <= 0xffff {
+    [0xe0 | (code >> 12), 0x80 | ((code >> 6) & 0x3f), 0x80 | (code & 0x3f)]
+  } else {
+    [
+      0xf0 | (code >> 18),
+      0x80 | ((code >> 12) & 0x3f),
+      0x80 | ((code >> 6) & 0x3f),
+      0x80 | (code & 0x3f),
+    ]
+  }
 }
 
 ///|
@@ -3299,23 +3308,15 @@ fn string_code_point_views_from_bytes(
 ) -> (Array[Value], Array[Value]) {
   let indexed : Array[Value] = []
   let iterated : Array[Value] = []
+  for index = 0; index < bytes.length(); index = index + 1 {
+    indexed.push(Value::number(wren_code_point_at(bytes, index).to_double()))
+  }
   let mut index = 0
   while index < bytes.length() {
-    match decode_utf8_at(bytes, index) {
-      Some((code_point, width)) => {
-        let value = Value::number(code_point.to_double())
-        indexed.push(value)
-        iterated.push(value)
-        for offset = 1; offset < width; offset = offset + 1 {
-          indexed.push(Value::number(-1.0))
-        }
-        index = index + width
-      }
-      None => {
-        indexed.push(Value::number(-1.0))
-        iterated.push(Value::number(-1.0))
-        index = index + 1
-      }
+    iterated.push(indexed[index])
+    index = index + 1
+    while index < bytes.length() && is_continuation_byte(bytes[index]) {
+      index = index + 1
     }
   }
   (indexed, iterated)
@@ -3329,15 +3330,11 @@ fn string_value_at_byte_from_bytes(
   if byte_index < 0 || byte_index >= bytes.length() {
     return None
   }
-  match decode_utf8_at(bytes, byte_index) {
-    Some((_, width)) => {
-      let selected : Array[Int32] = []
-      for offset = 0; offset < width; offset = offset + 1 {
-        selected.push(bytes[byte_index + offset])
-      }
-      Some(string_value_from_bytes(selected))
-    }
-    None => Some(Value::raw_string([bytes[byte_index]]))
+  let code_point = wren_code_point_at(bytes, byte_index)
+  if code_point < 0 {
+    Some(Value::raw_string([bytes[byte_index]]))
+  } else {
+    Some(string_value_from_bytes(string_bytes_from_code_point(code_point)))
   }
 }
 
@@ -3346,19 +3343,13 @@ fn string_items_from_bytes(bytes : Array[Int32]) -> Array[Value] {
   let items : Array[Value] = []
   let mut index = 0
   while index < bytes.length() {
-    match decode_utf8_at(bytes, index) {
-      Some((_, width)) => {
-        let selected : Array[Int32] = []
-        for offset = 0; offset < width; offset = offset + 1 {
-          selected.push(bytes[index + offset])
-        }
-        items.push(string_value_from_bytes(selected))
-        index = index + width
-      }
-      None => {
-        items.push(Value::raw_string([bytes[index]]))
-        index = index + 1
-      }
+    match string_value_at_byte_from_bytes(bytes, index) {
+      Some(value) => items.push(value)
+      None => ()
+    }
+    index = index + 1
+    while index < bytes.length() && is_continuation_byte(bytes[index]) {
+      index = index + 1
     }
   }
   items
@@ -3436,22 +3427,29 @@ fn bytes_have_suffix(source : Array[Int32], suffix : Array[Int32]) -> Bool {
 }
 
 ///|
-fn copy_byte_range(
+fn string_slice_bytes(
   source : Array[Int32],
   start : Int32,
   end : Int32,
 ) -> Array[Int32] {
   let result : Array[Int32] = []
   for index = start; index < end; index = index + 1 {
-    result.push(source[index])
+    let code_point = wren_code_point_at(source, index)
+    if code_point >= 0 {
+      for byte in string_bytes_from_code_point(code_point) {
+        result.push(byte)
+      }
+    } else if !is_continuation_byte(source[index]) {
+      result.push(source[index])
+    }
   }
   result
 }
 
 ///|
-fn byte_is_in(byte : Int32, values : Array[Int32]) -> Bool {
+fn code_point_is_in(code_point : Int32, values : Array[Int32]) -> Bool {
   for value in values {
-    if value == byte {
+    if value == code_point {
       return true
     }
   }
@@ -3503,13 +3501,15 @@ fn invoke_string_bytes_method(
                 if found < 0 {
                   parts.push(
                     string_value_from_bytes(
-                      copy_byte_range(bytes, start, bytes.length()),
+                      string_slice_bytes(bytes, start, bytes.length()),
                     ),
                   )
                   break
                 }
                 parts.push(
-                  string_value_from_bytes(copy_byte_range(bytes, start, found)),
+                  string_value_from_bytes(
+                    string_slice_bytes(bytes, start, found),
+                  ),
                 )
                 start = found + needle.length()
               }
@@ -3579,24 +3579,60 @@ fn invoke_string_bytes_method(
         [9, 10, 13, 32]
       } else {
         match string_bytes_of(arguments[0]) {
-          Some(value) => value
+          Some(value) => {
+            let characters : Array[Int32] = []
+            let mut index = 0
+            while index < value.length() {
+              characters.push(wren_code_point_at(value, index))
+              index = index + 1
+              while index < value.length() && is_continuation_byte(value[index]) {
+                index = index + 1
+              }
+            }
+            characters
+          }
           None => return invalid_string_argument(name, 1, arguments[0], span)
         }
       }
       let mut start = 0
       let mut end = bytes.length()
       if name == "trim" || name == "trimStart" {
-        while start < end && byte_is_in(bytes[start], characters) {
+        while start < end &&
+              code_point_is_in(wren_code_point_at(bytes, start), characters) {
           start = start + 1
+          while start < end && is_continuation_byte(bytes[start]) {
+            start = start + 1
+          }
         }
       }
       if name == "trim" || name == "trimEnd" {
-        while end > start && byte_is_in(bytes[end - 1], characters) {
-          end = end - 1
+        let mut last = end - 1
+        while last >= start {
+          let code_point = wren_code_point_at(bytes, last)
+          if code_point >= 0 && !code_point_is_in(code_point, characters) {
+            break
+          }
+          last = last - 1
+        }
+        if last < start {
+          end = start
+        } else {
+          // Include every byte of the final retained code point.
+          let first = bytes[last]
+          let width = if first < 0x80 {
+            1
+          } else if first < 0xe0 {
+            2
+          } else if first < 0xf0 {
+            3
+          } else {
+            4
+          }
+          end = last + width
         }
       }
       EvaluationSucceeded(
-        string_value_from_bytes(copy_byte_range(bytes, start, end)),
+        string_value_from_bytes(string_slice_bytes(bytes, start, end)),
       )
     }
     "replace" =>
@@ -3623,12 +3659,12 @@ fn invoke_string_bytes_method(
           while start < bytes.length() {
             let found = string_index_of(bytes, old, start)
             if found < 0 {
-              for byte in copy_byte_range(bytes, start, bytes.length()) {
+              for byte in string_slice_bytes(bytes, start, bytes.length()) {
                 result.push(byte)
               }
               break
             }
-            for byte in copy_byte_range(bytes, start, found) {
+            for byte in string_slice_bytes(bytes, start, found) {
               result.push(byte)
             }
             for byte in replacement {
@@ -3779,7 +3815,7 @@ fn advance_sequence_iterator(
     EvaluationSucceeded(Value::bool(false))
   }
   match context.sequences[sequence_identifier].kind {
-    SequenceSnapshot(items) | SequenceMapView(items, _) =>
+    SequenceSnapshot(items) =>
       if iterator.yielded >= items.length() {
         complete()
       } else {
@@ -3787,6 +3823,16 @@ fn advance_sequence_iterator(
         iterator.yielded = iterator.yielded + 1
         EvaluationSucceeded(Value::iterator(iterator_identifier))
       }
+    SequenceMapView(map, class_name) => {
+      let items = map_view_items(map, class_name, context)
+      if iterator.yielded >= items.length() {
+        complete()
+      } else {
+        iterator.current = items[iterator.yielded]
+        iterator.yielded = iterator.yielded + 1
+        EvaluationSucceeded(Value::iterator(iterator_identifier))
+      }
+    }
     SequenceStringBytes(items) =>
       if iterator.yielded >= items.length() {
         complete()
@@ -3795,7 +3841,7 @@ fn advance_sequence_iterator(
         iterator.yielded = iterator.yielded + 1
         EvaluationSucceeded(Value::iterator(iterator_identifier))
       }
-    SequenceStringCodePoints(_, iterated) =>
+    SequenceStringCodePoints(_, iterated, _) =>
       if iterator.yielded >= iterated.length() {
         complete()
       } else {
@@ -8471,6 +8517,27 @@ fn invoke_sequence_operation(
 }
 
 ///|
+fn map_view_items(
+  identifier : Int32,
+  class_name : String,
+  context : RuntimeContext,
+) -> Array[Value] {
+  let items : Array[Value] = []
+  if identifier >= 0 && identifier < context.maps.length() {
+    for entry in context.maps[identifier].entries {
+      items.push(
+        if class_name == "MapKeySequence" {
+          entry.key
+        } else {
+          entry.value
+        },
+      )
+    }
+  }
+  items
+}
+
+///|
 fn invoke_sequence_method(
   identifier : Int32,
   name : String,
@@ -8485,16 +8552,20 @@ fn invoke_sequence_method(
     match context.sequences[identifier].kind {
       SequenceSnapshot(items) =>
         return indexed_iterator("Sequence", items, name, arguments, span)
-      SequenceMapView(items, _) =>
+      SequenceMapView(map, class_name) =>
         return sparse_indexed_iterator(
-          "Map sequence", items, name, arguments, span,
+          "Map sequence",
+          map_view_items(map, class_name, context),
+          name,
+          arguments,
+          span,
         )
       SequenceStringBytes(items) =>
         return indexed_string_view_iterator(
           "StringByteSequence", items, name, arguments, span,
         )
-      SequenceStringCodePoints(indexed, _) =>
-        return code_point_view_iterator(indexed, name, arguments, span)
+      SequenceStringCodePoints(indexed, _, bytes) =>
+        return code_point_view_iterator(indexed, bytes, name, arguments, span)
       _ => ()
     }
   }
@@ -9162,8 +9233,7 @@ fn invoke_core_class_method(
             let code_point = number.to_int()
             if code_point.to_double() != number ||
               code_point < 0 ||
-              code_point > 0x10ffff ||
-              (code_point >= 0xd800 && code_point <= 0xdfff) {
+              code_point > 0x10ffff {
               evaluation_error(
                 InvalidOperand,
                 "String.fromCodePoint expects a valid Unicode code point",
@@ -9171,7 +9241,9 @@ fn invoke_core_class_method(
               )
             } else {
               EvaluationSucceeded(
-                Value::string(code_point.unsafe_to_char().to_string()),
+                string_value_from_bytes(
+                  string_bytes_from_code_point(code_point),
+                ),
               )
             }
           }
@@ -9587,6 +9659,8 @@ fn read_core_class_property(
       EvaluationSucceeded(Value::null())
     } else if class_value == ListClass ||
       class_value == MapClass ||
+      class_value == MapKeySequenceClass ||
+      class_value == MapValueSequenceClass ||
       class_value == RangeClass ||
       class_value == StringClass ||
       class_value == StringByteSequenceClass ||
@@ -9912,12 +9986,11 @@ fn read_property(
           )
         }
         "codePoints" => {
-          let (indexed, iterated) = string_code_point_views_from_bytes(
-            utf8_bytes(text),
-          )
+          let bytes = utf8_bytes(text)
+          let (indexed, iterated) = string_code_point_views_from_bytes(bytes)
           EvaluationSucceeded(
             context.new_sequence_kind(
-              SequenceStringCodePoints(indexed, iterated),
+              SequenceStringCodePoints(indexed, iterated, bytes),
             ),
           )
         }
@@ -9944,7 +10017,7 @@ fn read_property(
           let (indexed, iterated) = string_code_point_views_from_bytes(bytes)
           EvaluationSucceeded(
             context.new_sequence_kind(
-              SequenceStringCodePoints(indexed, iterated),
+              SequenceStringCodePoints(indexed, iterated, bytes),
             ),
           )
         }
@@ -9998,28 +10071,18 @@ fn read_property(
             EvaluationSucceeded(
               Value::string(runtime_value_to_text(receiver, context, 0)),
             )
-          "keys" => {
-            let values : Array[Value] = []
-            for entry in context.maps[identifier].entries {
-              values.push(entry.key)
-            }
+          "keys" =>
             EvaluationSucceeded(
               context.new_sequence_kind(
-                SequenceMapView(values, "MapKeySequence"),
+                SequenceMapView(identifier, "MapKeySequence"),
               ),
             )
-          }
-          "values" => {
-            let values : Array[Value] = []
-            for entry in context.maps[identifier].entries {
-              values.push(entry.value)
-            }
+          "values" =>
             EvaluationSucceeded(
               context.new_sequence_kind(
-                SequenceMapView(values, "MapValueSequence"),
+                SequenceMapView(identifier, "MapValueSequence"),
               ),
             )
-          }
           "type" => EvaluationSucceeded(Value::core_class(MapClass))
           _ => read_sequence_property(receiver, name, span, context)
         }
@@ -10536,23 +10599,7 @@ fn execute_iterable_for_in(
   context : RuntimeContext,
 ) -> StatementResult {
   let iterable = match sequence {
-    ListValue(identifier) => {
-      if identifier < 0 || identifier >= context.lists.length() {
-        return StatementFailed(
-          Diagnostic::new(
-            Runtime,
-            InvalidOperand,
-            "list is not available",
-            span,
-          ),
-        )
-      }
-      let items : Array[Value] = []
-      for item in context.lists[identifier].items {
-        items.push(item)
-      }
-      context.new_sequence(items)
-    }
+    ListValue(_) => sequence
     StringValue(text) =>
       context.new_sequence(string_items_from_bytes(utf8_bytes(text)))
     RawStringValue(bytes) =>
@@ -11312,13 +11359,12 @@ fn mark_sequence(
   }
   marks.sequences[identifier] = true
   match context.sequences[identifier].kind {
-    SequenceSnapshot(values)
-    | SequenceMapView(values, _)
-    | SequenceStringBytes(values) =>
+    SequenceSnapshot(values) | SequenceStringBytes(values) =>
       for value in values {
         mark_runtime_value(value, context, marks)
       }
-    SequenceStringCodePoints(values, offsets) => {
+    SequenceMapView(map, _) => mark_map(map, context, marks)
+    SequenceStringCodePoints(values, offsets, _) => {
       for value in values {
         mark_runtime_value(value, context, marks)
       }

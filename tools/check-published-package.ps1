@@ -70,6 +70,14 @@ fn main {
     @moonwren.ProgramCompleted(_, output) => println("library:\{output[0]}")
     @moonwren.ProgramFailed(issues, _) => abort(issues[0].message)
   }
+  let unicode = "var s = \"你好\"\nvar m = {}\nm[s.trim(\"他\")] = 42\nSystem.print(s.trim(\"他\"))\nSystem.print(m[s])"
+  match @moonwren.run(unicode) {
+    @moonwren.ProgramCompleted(_, output) => {
+      if output != ["你好", "42"] { abort("Unicode trim or Map key regression") }
+      println("unicode:42")
+    }
+    @moonwren.ProgramFailed(issues, _) => abort(issues[0].message)
+  }
   match @moonwren.run("var =") {
     @moonwren.ProgramCompleted(_, _) => abort("invalid source unexpectedly succeeded")
     @moonwren.ProgramFailed(issues, _) => println("diagnostic:\{issues[0].message}")
@@ -96,6 +104,7 @@ fn main {
     if ($LASTEXITCODE -ne 0) { throw "Consumer run failed:`n$actual" }
     $expected = @"
 library:42
+unicode:42
 diagnostic:expected variable name
 vm:41
 vm:42
@@ -121,6 +130,8 @@ vm:42
     if ($LASTEXITCODE -ne 0 -or $cliOutput -cne "42") {
       throw "Installed CLI acceptance failed. Output: $cliOutput"
     }
+    & (Join-Path $PSScriptRoot 'check-cli-acceptance.ps1') -Executable $binary.FullName
+    if ($LASTEXITCODE -ne 0) { throw 'Installed CLI regression suite failed.' }
   }
 
   Write-Host "Published package acceptance passed for $module from outside the repository."

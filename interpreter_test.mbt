@@ -772,7 +772,7 @@ test "missing map keys read as null" {
 }
 
 ///|
-test "for loops iterate over a stable list snapshot" {
+test "for loops retain control flow while the List grows" {
   let source = "var values = [1, 2, 3, 4]\n" +
     "var total = 0\n" +
     "for (item in values) {\n" +
@@ -902,7 +902,7 @@ test "list indexOf remove and swap mutate predictably" {
 }
 
 ///|
-test "map key and value views are stable iterable snapshots" {
+test "map key and value views reflect later insertions" {
   let source = "var values = {\"a\": 1, \"b\": 2}\n" +
     "var keys = values.keys\n" +
     "var numbers = values.values\n" +
@@ -912,7 +912,7 @@ test "map key and value views are stable iterable snapshots" {
     "var total = 0\n" +
     "for (number in numbers) total = total + number\n" +
     "keyCount + total + keys.count + numbers.count\n"
-  expect_program_value(source, @moonwren.Value::number(9.0))
+  expect_program_value(source, @moonwren.Value::number(112.0))
 }
 
 ///|
@@ -1065,7 +1065,7 @@ test "exclusive slices may be empty at the collection end" {
 }
 
 ///|
-test "map views preserve insertion order" {
+test "map views expose their helper class names" {
   let source = "var values = {\"first\": 1, \"second\": 2}\n" +
     "values.keys.toString + \"|\" + values.values.toString\n"
   expect_program_value(

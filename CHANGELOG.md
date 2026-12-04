@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+## 0.10.3 - 2026-12-05
+
+- match Unicode code points in all three String trim overloads, preserving
+  valid UTF-8 and byte-identical Map keys when characters do not match;
+- align String and code-point iteration with Wren's continuation-byte rules,
+  retain structural decoding, and accept surrogate values in fromCodePoint;
+- use Wren's byte-offset slicing rules in split, replace, and trim;
+- retain live Map key/value views, helper class identity, and their source
+  Maps through explicit collection;
+- compare systematic Unicode and arbitrary-byte cases against the pinned VM,
+  report allocator-dependent upstream results separately, and gate native,
+  browser, SDK archive, and installed-package regressions.
+
 ## 0.10.2 - 2026-11-30
 
 - retain complete Wren MIT and MoonBit core license notices in the deployed

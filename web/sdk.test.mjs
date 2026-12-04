@@ -11,4 +11,14 @@ assert.deepEqual(evaluate("System.print(40 + 2)\n"), {
 assert.match(runText("1 + 2\n"), /=> 3$/);
 assert.equal(new MoonWren({ maxSteps: 1 }).evaluate("while (true) {}\n").ok, false);
 assert.throws(() => evaluate(42), /string/);
+const unicode = evaluate(`var original = "你好"
+var values = {}
+values[original.trim("他")] = 42
+System.print(original.trim("他").bytes.toList)
+System.print(original.trimStart("他") == original)
+System.print(original.trimEnd("他") == original)
+System.print(values[original])
+`);
+assert.equal(unicode.ok, true);
+assert.deepEqual(unicode.output, ["[228, 189, 160, 229, 165, 189]", "true", "true", "42"]);
 console.log("MoonWren browser/Node SDK smoke tests passed");
