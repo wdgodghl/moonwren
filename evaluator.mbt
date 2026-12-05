@@ -29,6 +29,7 @@ priv struct Closure {
 ///|
 priv struct ClassDefinition {
   name : String
+  builtin_core : CoreClass?
   superclass : Int32?
   inherits_sequence : Bool
   methods : Array[MethodDecl]
@@ -398,7 +399,7 @@ fn RuntimeContext::allocated_objects(self : RuntimeContext) -> Int32 {
     }
   }
   for class_definition in self.classes {
-    if class_definition.alive {
+    if class_definition.alive && class_definition.builtin_core is None {
       live = live + 1
     }
   }
@@ -660,6 +661,47 @@ fn bind_core_globals(environment : Environment) -> Unit {
 }
 
 ///|
+fn ensure_core_helper_class(
+  class_value : CoreClass,
+  context : RuntimeContext,
+) -> Int32? {
+  for identifier = 0
+      identifier < context.classes.length()
+      identifier = identifier + 1 {
+    if context.classes[identifier].builtin_core == Some(class_value) {
+      return Some(identifier)
+    }
+  }
+  let source = match core_helper_class_source(class_value) {
+    Some(source) => source
+    None => return None
+  }
+  let (name, methods) = match parse_program(source) {
+    ProgramParsed([ClassStatement(name, _, methods, _, false, _)]) =>
+      (name, methods)
+    _ => abort("invalid core helper class definition")
+  }
+  let environment = Environment::new()
+  bind_core_globals(environment)
+  let identifier = context.classes.length()
+  context.classes.push({
+    name,
+    builtin_core: Some(class_value),
+    superclass: None,
+    inherits_sequence: class_value != MapEntryClass,
+    methods,
+    is_foreign: false,
+    foreign_binding: None,
+    environment,
+    static_fields: [],
+    attributes: Value::null(),
+    source_name: "<core:\{class_value.name()}>",
+    alive: true,
+  })
+  Some(identifier)
+}
+
+///|
 fn find_map_key(entries : Array[RuntimeMapEntry], key : Value) -> Int32? {
   for index = 0; index < entries.length(); index = index + 1 {
     if runtime_values_equal(entries[index].key, key) {
@@ -701,7 +743,8 @@ fn is_valid_map_key(value : Value) -> Bool {
     | RawStringValue(_)
     | RangeValue(_, _, _)
     | ClassValue(_)
-    | CoreClassValue(_) => true
+    | CoreClassValue(_)
+    | UserMetaClassValue(_) => true
     _ => false
   }
 }
@@ -871,6 +914,12 @@ fn runtime_value_to_text(
         }
       }
     MetaClassValue(name) => name
+    UserMetaClassValue(identifier) =>
+      if identifier >= 0 && identifier < context.classes.length() {
+        context.classes[identifier].name + " metaclass"
+      } else {
+        "<collected metaclass>"
+      }
     ClassAttributesValue(_, _) => "<class attributes>"
     _ => value.to_text()
   }
@@ -1443,8 +1492,11 @@ fn core_class_for_value(value : Value, context : RuntimeContext) -> Value {
       } else {
         Value::core_class(ObjectClass)
       }
-    ClassValue(_) | MetaClassValue(_) | CoreClassValue(_) | SystemValue =>
-      Value::core_class(ClassClass)
+    ClassValue(_)
+    | UserMetaClassValue(_)
+    | MetaClassValue(_)
+    | CoreClassValue(_)
+    | SystemValue => Value::core_class(ClassClass)
     ClassAttributesValue(_, _) => Value::core_class(ObjectClass)
     MapEntryValue(_) => Value::core_class(MapEntryClass)
     IteratorValue(_) => Value::core_class(ObjectClass)
@@ -1502,11 +1554,33 @@ fn value_is_core_class(
       }
     FunctionValue(_) => target == FnClass
     FiberValue(_) => target == FiberClass
-    ClassValue(_) | MetaClassValue(_) | CoreClassValue(_) | SystemValue =>
-      target == ClassClass
+    ClassValue(_)
+    | UserMetaClassValue(_)
+    | MetaClassValue(_)
+    | CoreClassValue(_)
+    | SystemValue => target == ClassClass
     ClassAttributesValue(_, _) => false
     MapEntryValue(_) => target == MapEntryClass
-    InstanceValue(_) | IteratorValue(_) => false
+    InstanceValue(identifier) => {
+      if identifier < 0 || identifier >= context.instances.length() {
+        return false
+      }
+      let mut current = context.instances[identifier].class_identifier
+      if target == SequenceClass && context.classes[current].inherits_sequence {
+        return true
+      }
+      while current >= 0 {
+        if context.classes[current].builtin_core == Some(target) {
+          return true
+        }
+        current = match context.classes[current].superclass {
+          Some(parent) => parent
+          None => -1
+        }
+      }
+      false
+    }
+    IteratorValue(_) => false
     SuperValue(_, _, _, _) => false
     SuperClassValue(_, _) => target == ClassClass
   }
@@ -1540,18 +1614,24 @@ fn evaluate_is_type(
               ),
             )
           }
-        ClassValue(candidate) =>
-          EvaluationSucceeded(
-            Value::bool(class_is_subclass(context, candidate, target)),
-          )
+        ClassValue(_) => EvaluationSucceeded(Value::bool(false))
         _ => EvaluationSucceeded(Value::bool(false))
       }
-    value =>
-      evaluation_error(
-        InvalidOperand,
-        "right operand of 'is' must be a Class, received \{value.type_name()}",
-        span,
+    UserMetaClassValue(target) =>
+      EvaluationSucceeded(
+        Value::bool(value is ClassValue(candidate) && candidate == target),
       )
+    MetaClassValue(target) => {
+      let matches = match value {
+        CoreClassValue(class_value) =>
+          target == class_value.name() + " metaclass"
+        SystemValue => target == "System metaclass"
+        _ => false
+      }
+      EvaluationSucceeded(Value::bool(matches))
+    }
+    _ =>
+      evaluation_error(InvalidOperand, "Right operand must be a class.", span)
   }
 }
 
@@ -9295,56 +9375,6 @@ fn invoke_map_method(
 }
 
 ///|
-fn parse_decimal_string(text : String) -> Double? {
-  let characters = text.to_array()
-  if characters.is_empty() {
-    return None
-  }
-  let mut index = 0
-  if characters[index] == '-' || characters[index] == '+' {
-    index = index + 1
-  }
-  let mut digits = 0
-  while index < characters.length() && is_digit(characters[index].to_int()) {
-    digits = digits + 1
-    index = index + 1
-  }
-  if index < characters.length() && characters[index] == '.' {
-    index = index + 1
-    while index < characters.length() && is_digit(characters[index].to_int()) {
-      digits = digits + 1
-      index = index + 1
-    }
-  }
-  if digits == 0 {
-    return None
-  }
-  if index < characters.length() &&
-    (characters[index] == 'e' || characters[index] == 'E') {
-    index = index + 1
-    if index < characters.length() &&
-      (characters[index] == '-' || characters[index] == '+') {
-      index = index + 1
-    }
-    let exponent_start = index
-    while index < characters.length() && is_digit(characters[index].to_int()) {
-      index = index + 1
-    }
-    if index == exponent_start {
-      return None
-    }
-  }
-  if index != characters.length() {
-    return None
-  }
-  Some(@string.parse_double(text[:])) catch {
-    // The decimal grammar has already been validated. Conversion overflow
-    // must reach Num.fromString's range diagnostic rather than become null.
-    _ => Some(@double.infinity)
-  }
-}
-
-///|
 fn core_protocol_closure(
   source : String,
   environment : Environment,
@@ -9587,27 +9617,21 @@ fn invoke_core_class_method(
       if arguments.length() != 1 {
         invalid_collection_arity("Num", name, 1, arguments.length(), span)
       } else {
-        match arguments[0] {
-          StringValue(text) =>
-            match parse_decimal_string(text.trim().to_owned()) {
-              Some(number) =>
-                if number.is_inf() {
-                  evaluation_error(
-                    InvalidNumber,
-                    "Number literal is too large.",
-                    span,
-                  )
-                } else {
-                  EvaluationSucceeded(Value::number(number))
-                }
-              None => EvaluationSucceeded(Value::null())
+        match string_bytes_of(arguments[0]) {
+          Some(bytes) =>
+            match parse_wren_number_text(bytes) {
+              NumberTextParsed(number) =>
+                EvaluationSucceeded(Value::number(number))
+              NumberTextInvalid => EvaluationSucceeded(Value::null())
+              NumberTextOutOfRange =>
+                evaluation_error(
+                  InvalidNumber,
+                  "Number literal is too large.",
+                  span,
+                )
             }
-          value =>
-            evaluation_error(
-              InvalidOperand,
-              "Num.fromString expects a String, received \{value.type_name()}",
-              span,
-            )
+          None =>
+            evaluation_error(InvalidOperand, "Argument must be a string.", span)
         }
       }
     (StringClass, "fromCodePoint") =>
@@ -10042,6 +10066,9 @@ fn read_core_class_property(
   span : SourceSpan,
   context : RuntimeContext,
 ) -> EvaluationResult {
+  if name == "attributes" {
+    return EvaluationSucceeded(Value::null())
+  }
   if name == "name" || name == "toString" {
     return EvaluationSucceeded(Value::string(class_value.name()))
   }
@@ -10261,13 +10288,31 @@ fn read_property(
             EvaluationSucceeded(context.classes[identifier].attributes)
           } else if name == "type" {
             EvaluationSucceeded(
-              Value::meta_class(context.classes[identifier].name + " metaclass"),
+              match context.classes[identifier].builtin_core {
+                Some(class_value) =>
+                  Value::meta_class(class_value.name() + " metaclass")
+                None => UserMetaClassValue(identifier)
+              },
             )
           } else if name == "supertype" {
             match context.classes[identifier].superclass {
               Some(superclass) =>
-                EvaluationSucceeded(Value::class_value(superclass))
-              None => EvaluationSucceeded(Value::core_class(ObjectClass))
+                EvaluationSucceeded(
+                  match context.classes[superclass].builtin_core {
+                    Some(class_value) => Value::core_class(class_value)
+                    None => Value::class_value(superclass)
+                  },
+                )
+              None =>
+                EvaluationSucceeded(
+                  Value::core_class(
+                    if context.classes[identifier].inherits_sequence {
+                      SequenceClass
+                    } else {
+                      ObjectClass
+                    },
+                  ),
+                )
             }
           } else {
             evaluation_error(
@@ -10289,11 +10334,31 @@ fn read_property(
       } else {
         read_core_class_property(class_value, name, span, context)
       }
+    UserMetaClassValue(identifier) =>
+      if identifier < 0 || identifier >= context.classes.length() {
+        evaluation_error(InvalidOperand, "metaclass is not available", span)
+      } else if name == "name" || name == "toString" {
+        EvaluationSucceeded(
+          Value::string(context.classes[identifier].name + " metaclass"),
+        )
+      } else if name == "type" || name == "supertype" {
+        EvaluationSucceeded(Value::core_class(ClassClass))
+      } else if name == "attributes" {
+        EvaluationSucceeded(Value::null())
+      } else {
+        evaluation_error(
+          UndefinedMethod,
+          "\{context.classes[identifier].name} metaclass does not implement '\{name}'.",
+          span,
+        )
+      }
     MetaClassValue(meta_name) =>
       if name == "name" || name == "toString" {
         EvaluationSucceeded(Value::string(meta_name))
-      } else if name == "type" {
+      } else if name == "type" || name == "supertype" {
         EvaluationSucceeded(Value::core_class(ClassClass))
+      } else if name == "attributes" {
+        EvaluationSucceeded(Value::null())
       } else {
         evaluation_error(
           UndefinedMethod,
@@ -10552,9 +10617,11 @@ fn read_property(
       } else if name == "name" || name == "toString" {
         EvaluationSucceeded(Value::string("System"))
       } else if name == "type" {
-        EvaluationSucceeded(Value::core_class(ClassClass))
+        EvaluationSucceeded(Value::meta_class("System metaclass"))
       } else if name == "supertype" {
         EvaluationSucceeded(Value::core_class(ObjectClass))
+      } else if name == "attributes" {
+        EvaluationSucceeded(Value::null())
       } else {
         evaluation_error(
           UndefinedMethod,
@@ -11504,12 +11571,30 @@ fn execute_prepared_statement_in(
                     context.classes[identifier].inherits_sequence,
                   )
                 CoreClassValue(SequenceClass) => (None, true)
-                value =>
+                CoreClassValue(ObjectClass) => (None, false)
+                CoreClassValue(class_value) =>
+                  match ensure_core_helper_class(class_value, context) {
+                    Some(identifier) =>
+                      (
+                        Some(identifier),
+                        context.classes[identifier].inherits_sequence,
+                      )
+                    None =>
+                      return StatementFailed(
+                        Diagnostic::new(
+                          Runtime,
+                          InvalidSuperclass,
+                          "Class '\{name}' cannot inherit from built-in class '\{class_value.name()}'.",
+                          span,
+                        ),
+                      )
+                  }
+                _ =>
                   return StatementFailed(
                     Diagnostic::new(
                       Runtime,
                       InvalidSuperclass,
-                      "superclass must be a Class, received \{value.type_name()}",
+                      "Class '\{name}' cannot inherit from a non-class object.",
                       span,
                     ),
                   )
@@ -11566,6 +11651,7 @@ fn execute_prepared_statement_in(
       )
       context.classes.push({
         name,
+        builtin_core: None,
         superclass,
         inherits_sequence,
         methods,
@@ -11857,7 +11943,8 @@ fn mark_runtime_value(
     SequenceValue(identifier) => mark_sequence(identifier, context, marks)
     FunctionValue(identifier) => mark_closure(identifier, context, marks)
     FiberValue(identifier) => mark_fiber(identifier, context, marks)
-    ClassValue(identifier) => mark_class(identifier, context, marks)
+    ClassValue(identifier) | UserMetaClassValue(identifier) =>
+      mark_class(identifier, context, marks)
     ClassAttributesValue(self_identifier, methods_identifier) => {
       mark_map(self_identifier, context, marks)
       mark_map(methods_identifier, context, marks)
@@ -11905,6 +11992,13 @@ fn collect_runtime_garbage(
   host_roots : Array[Value],
 ) -> VmGcStats {
   let marks = ReachabilityMarks::new(context)
+  for identifier = 0
+      identifier < context.classes.length()
+      identifier = identifier + 1 {
+    if context.classes[identifier].builtin_core is Some(_) {
+      mark_class(identifier, context, marks)
+    }
+  }
   for module_value in context.modules {
     if module_value.state != 2 {
       mark_environment(module_value.environment, context, marks)
@@ -12102,6 +12196,7 @@ fn collect_runtime_garbage(
     if context.classes[identifier].alive && !marks.classes[identifier] {
       context.classes[identifier] = {
         name: "<collected>",
+        builtin_core: None,
         superclass: None,
         inherits_sequence: false,
         methods: [],

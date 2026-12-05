@@ -73,6 +73,7 @@ pub(all) enum Value {
   FunctionValue(Int32)
   FiberValue(Int32)
   ClassValue(Int32)
+  UserMetaClassValue(Int32)
   MetaClassValue(String)
   ClassAttributesValue(Int32, Int32)
   InstanceValue(Int32)
@@ -400,6 +401,7 @@ pub fn Value::type_name(self : Value) -> String {
     FiberValue(_) => "Fiber"
     ClassValue(_) => "Class"
     MetaClassValue(_) => "Class"
+    UserMetaClassValue(_) => "Class"
     ClassAttributesValue(_, _) => "ClassAttributes"
     InstanceValue(_) => "Instance"
     SuperValue(_, _, _, _) => "Super"
@@ -432,6 +434,7 @@ pub fn Value::to_text(self : Value) -> String {
     FiberValue(_) => "<fiber>"
     ClassValue(_) => "<class>"
     MetaClassValue(name) => name
+    UserMetaClassValue(_) => "<metaclass>"
     ClassAttributesValue(_, _) => "<class attributes>"
     InstanceValue(_) => "<instance>"
     SuperValue(_, _, _, _) => "<super>"

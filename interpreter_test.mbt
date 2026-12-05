@@ -507,11 +507,11 @@ test "super lookup advances from each declaring class" {
 }
 
 ///|
-test "is recognizes instance and class inheritance" {
+test "is recognizes instance inheritance and distinct class objects" {
   let source = "class Animal { construct new() {} }\n" +
     "class Dog is Animal { construct new() { super() } }\n" +
     "var dog = Dog.new()\n" +
-    "(dog is Dog) && (dog is Animal) && (Dog is Animal) && !(Animal is Dog)\n"
+    "(dog is Dog) && (dog is Animal) && !(Dog is Animal) && !(Animal is Dog)\n"
   expect_program_value(source, @moonwren.Value::bool(true))
 }
 

@@ -17,6 +17,12 @@
   methods return null unless they return explicitly;
 - use legal Wren block syntax in embedding examples and built-in host modules;
 - add the four concrete lazy-sequence variants to the public CoreClass enum;
+- support inheritance from all script-defined core helper classes and Object,
+  preserve distinct user metaclasses, and retain their definitions during GC;
+- add UserMetaClassValue to the public Value enum;
+- parse hexadecimal floating-point text, infinities, NaN and ASCII whitespace,
+  preserve signed zero, and diagnose numeric range failures before suffixes;
+- match signed 64-bit hexadecimal source literals and reject numeric separators;
 - compare systematic Unicode and arbitrary-byte cases against the pinned VM,
   report allocator-dependent upstream results separately, and gate native,
   browser, SDK archive, and installed-package regressions.

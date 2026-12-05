@@ -68,6 +68,13 @@ try {
   Invoke-Gate "Checked-in Wren comparison" { & "$PSScriptRoot/check-conformance.ps1" }
 
   if ($WrenRoot) {
+    if (-not $IsWindows) {
+      Invoke-Gate "Official numeric text reference" {
+        & "$PSScriptRoot/check-number-semantics.ps1" -WrenRoot $WrenRoot
+      }
+    } else {
+      Write-Warning "The Linux CI numeric reference gate is required separately; Windows libc differs on subnormal conversion."
+    }
     Invoke-Gate "Official String byte and Unicode reference" {
       & "$PSScriptRoot/check-string-semantics.ps1" -WrenRoot $WrenRoot
     }

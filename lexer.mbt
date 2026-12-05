@@ -167,12 +167,12 @@ fn Lexer::identifier(self : Lexer) -> Unit {
 
 ///|
 fn Lexer::decimal_tail(self : Lexer) -> Unit {
-  while is_digit(self.peek()) || self.peek() == 95 {
+  while is_digit(self.peek()) {
     ignore(self.advance())
   }
   if self.peek() == 46 && is_digit(self.peek_next()) {
     ignore(self.advance())
-    while is_digit(self.peek()) || self.peek() == 95 {
+    while is_digit(self.peek()) {
       ignore(self.advance())
     }
   }
@@ -182,7 +182,7 @@ fn Lexer::decimal_tail(self : Lexer) -> Unit {
       ignore(self.advance())
     }
     let exponent_start = self.current
-    while is_digit(self.peek()) || self.peek() == 95 {
+    while is_digit(self.peek()) {
       ignore(self.advance())
     }
     if self.current == exponent_start {
@@ -193,14 +193,10 @@ fn Lexer::decimal_tail(self : Lexer) -> Unit {
 
 ///|
 fn Lexer::number(self : Lexer, first : Int32) -> Unit {
-  if first == 48 && (self.peek() == 120 || self.peek() == 88) {
+  if first == 48 && self.peek() == 120 {
     ignore(self.advance())
-    let digits_start = self.current
-    while is_hex_digit(self.peek()) || self.peek() == 95 {
+    while is_hex_digit(self.peek()) {
       ignore(self.advance())
-    }
-    if self.current == digits_start {
-      self.report(InvalidNumber, "expected hexadecimal digits")
     }
   } else {
     self.decimal_tail()

@@ -38,7 +38,8 @@ bodies through the same continuation engine. String error payloads captured by
 are expressions; multiline methods fall through to null. Embedding examples
 and host-module sources use those same Wren grammar rules.
 
-The `core-sequence-helpers`, `method-body-semantics`, and `string-errors`
+The `core-sequence-helpers`, `method-body-semantics`, `string-errors`,
+`core-helper-inheritance`, and `class-metaclass-identity`
 fixtures are also embedded as cross-backend MoonBit tests. The fixture-data
 gate compares their inputs and outputs while ignoring MoonBit formatting.
 
@@ -70,6 +71,22 @@ as `unsafeReferenceSearchCases`, not executed in the reference and not counted
 as reference passes. MoonWren still executes their byte searches and is checked
 independently against raw-byte search results. This does not remove invalid
 bytes or String search from the implementation target.
+
+## Numeric reference configuration
+
+Numeric conversion is checked bit for bit, including signed zero, against a
+Linux host built from the pinned VM. The host uses the upstream supported
+`WREN_NAN_TAGGING=0` configuration. This avoids a platform-specific NaN bit
+pattern being mistaken for a boxed non-number; it changes the representation,
+not the Wren library source. Binary64 values are normalized to an exponent
+and two exact integer chunks before comparison, so decimal display precision
+cannot hide a rounding error.
+
+Windows C libraries can disagree with Linux `strtod` about subnormal rounding
+and ERANGE. The full numeric reference gate therefore runs in Linux CI and
+must pass separately from the Windows quality run. Windows reference results
+are not silently counted as successful Linux comparisons. The scalar parser
+is shared by all four MoonWren backends.
 
 ## Interpreting the evidence
 

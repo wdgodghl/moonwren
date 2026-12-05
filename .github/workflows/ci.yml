@@ -45,6 +45,9 @@ jobs:
         run: moon build
       - name: Build native CLI
         run: moon build --target native
+      - name: Compare exact number parsing against official Wren
+        shell: pwsh
+        run: ./tools/check-number-semantics.ps1 -WrenRoot .official-wren
       - name: Run native CLI acceptance cases
         shell: pwsh
         run: ./tools/check-cli-acceptance.ps1
@@ -128,6 +131,7 @@ jobs:
             web/test-results
             .tmp/coverage-summary.txt
             .tmp/string-semantics/report.json
+            .tmp/number-semantics/report.json
           if-no-files-found: warn
 
   compiler-requirement:

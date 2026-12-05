@@ -12,7 +12,10 @@ The 0.10.0 toolchain migration changes generated trait annotations to rc1's
 Version 0.10.3 adds `MapSequenceClass`, `WhereSequenceClass`, `SkipSequenceClass`,
 and `TakeSequenceClass` to `CoreClass` so concrete lazy-view types can be
 represented accurately. Hosts that exhaustively match this public enum must
-handle the new variants. Function signatures remain unchanged.
+handle the new variants. `Value` also adds `UserMetaClassValue(Int32)` to
+preserve a distinct metaclass identity for each user class, including classes
+created repeatedly with the same name. Exhaustive Value matches must handle
+this variant. Function signatures remain unchanged.
 
 ## Stability levels
 

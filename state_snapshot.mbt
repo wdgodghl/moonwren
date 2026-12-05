@@ -404,7 +404,9 @@ fn state_parse_double(text : String) -> Double? {
   } else if text == "NaN" || text == "nan" {
     Some(0x7ff8_0000_0000_0000UL.reinterpret_as_double())
   } else {
-    parse_decimal_string(text)
+    Some(@string.parse_double(text[:])) catch {
+      _ => None
+    }
   }
 }
 

@@ -92,11 +92,6 @@ fn Parser::skip_newlines(self : Parser) -> Unit {
 }
 
 ///|
-fn clean_number(text : String) -> String {
-  text.replace_all(old="_", new="")
-}
-
-///|
 fn hex_value(code : Int32) -> Int32 {
   if code >= 48 && code <= 57 {
     code - 48
@@ -109,21 +104,8 @@ fn hex_value(code : Int32) -> Int32 {
 
 ///|
 fn parse_number_value(text : String) -> Double {
-  let normalized = clean_number(text)
-  if normalized.length() >= 2 &&
-    normalized.unsafe_get(0).to_int() == 48 &&
-    (
-      normalized.unsafe_get(1).to_int() == 120 ||
-      normalized.unsafe_get(1).to_int() == 88
-    ) {
-    let mut value = 0.0
-    for index = 2; index < normalized.length(); index = index + 1 {
-      value = value * 16.0 +
-        hex_value(normalized.unsafe_get(index).to_int()).to_double()
-    }
-    return value
-  }
-  @string.parse_double(normalized[:]) catch {
+  match parse_wren_number_literal(text) {
+    NumberTextParsed(number) => number
     _ => @double.infinity
   }
 }

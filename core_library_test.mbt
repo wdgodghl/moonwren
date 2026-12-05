@@ -426,7 +426,7 @@ test "System exposes class metadata" {
   let source = "System.print(System.name)\n" +
     "System.print(System.type.name)\n" +
     "System.print(System.supertype.name)\n"
-  expect_core_output(source, ["System", "Class", "Object"])
+  expect_core_output(source, ["System", "System metaclass", "Object"])
 }
 
 ///|
@@ -450,8 +450,8 @@ test "string views expose their Wren core classes" {
 ///|
 test "Num.fromString handles extreme exponents without unbounded work" {
   let source = "System.print(Num.fromString(\"0e999999999999999999\"))\n" +
-    "System.print(Num.fromString(\"1e-999999999999999999\"))\n"
-  expect_core_output(source, ["0", "0"])
+    "System.print(Fiber.new { Num.fromString(\"1e-999999999999999999\") }.try())\n"
+  expect_core_output(source, ["0", "Number literal is too large."])
   match @moonwren.run("Num.fromString(\"1e999999999999999999\")\n") {
     @moonwren.ProgramCompleted(_, _) =>
       fail("an overflowing number should fail")

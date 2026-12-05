@@ -12,6 +12,55 @@ fn standard_vm() -> @moonwren.Vm {
 }
 
 ///|
+test "metaclass identities retain their defining classes through collection" {
+  let vm = standard_vm()
+  let source =
+    #|var make = Fn.new {
+    #|  class Local {}
+    #|  return Local.type
+    #|}
+    #|var meta = make.call()
+    #|var check = Fn.new { meta.name == "Local metaclass" && meta.supertype == Class }
+  match vm.interpret("main", source) {
+    @moonwren.ProgramCompleted(_, _) => ()
+    @moonwren.ProgramFailed(issues, _) => fail(issues[0].message)
+  }
+  ignore(vm.collect_garbage())
+  let handle = match vm.capture("main", "check") {
+    @moonwren.VmHandleCreated(handle) => handle
+    @moonwren.VmHandleFailed(issue) => fail(issue.message)
+  }
+  match vm.call(handle, []) {
+    @moonwren.ProgramCompleted(value, _) =>
+      assert_eq(value, @moonwren.Value::bool(true))
+    @moonwren.ProgramFailed(issues, _) => fail(issues[0].message)
+  }
+  vm.close()
+}
+
+///|
+test "derived core sequence fields and methods survive collection" {
+  let vm = standard_vm()
+  let source =
+    #|class Derived is MapSequence {
+    #|  construct new(source, callback) { super(source, callback) }
+    #|}
+    #|var view = Derived.new([20, 1], Fn.new { |n| n * 2 })
+    #|var sum = Fn.new { view.reduce(0) { |a, b| a + b } }
+  match vm.interpret("main", source) {
+    @moonwren.ProgramCompleted(_, _) => ()
+    @moonwren.ProgramFailed(issues, _) => fail(issues[0].message)
+  }
+  ignore(vm.collect_garbage())
+  let handle = match vm.capture("main", "sum") {
+    @moonwren.VmHandleCreated(handle) => handle
+    @moonwren.VmHandleFailed(issue) => fail(issue.message)
+  }
+  expect_vm_number(vm.call(handle, []), 42.0)
+  vm.close()
+}
+
+///|
 fn expect_vm_number(
   result : @moonwren.ProgramRunResult,
   expected : Double,
