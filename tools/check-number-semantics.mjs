@@ -72,6 +72,7 @@ function run(executable, file) {
   return result.stdout.replaceAll("\r\n", "\n").trimEnd().split("\n");
 }
 let observations = 0;
+const mismatches = [];
 for (let start = 0; start < cases.length; start += 64) {
   const batch = cases.slice(start, start + 64);
   const file = path.join(directory, `seed-${seed}-${start}.wren`);
@@ -80,9 +81,12 @@ for (let start = 0; start < cases.length; start += 64) {
   const actual = run(candidate, file);
   assert.equal(expected.length, batch.length);
   assert.equal(actual.length, batch.length);
-  for (let i = 0; i < batch.length; i++) assert.equal(actual[i], expected[i], `Input ${start + i}: ${JSON.stringify(batch[i])}`);
+  for (let i = 0; i < batch.length; i++) {
+    if (actual[i] !== expected[i]) mismatches.push({ index: start + i, input: batch[i], expected: expected[i], actual: actual[i] });
+  }
   observations += batch.length;
 }
 finished = true;
-writeFileSync(report, JSON.stringify({ status: "passed", seed, cases: cases.length, observations, mismatchCount: 0, referenceNanTagging: false }, null, 2) + "\n");
+writeFileSync(report, JSON.stringify({ status: mismatches.length ? "failed" : "passed", seed, cases: cases.length, observations, mismatchCount: mismatches.length, mismatches, referenceNanTagging: false }, null, 2) + "\n");
+assert.equal(mismatches.length, 0, JSON.stringify(mismatches.slice(0, 30), null, 2));
 console.log(`Number differential passed: ${observations} exact observations (seed ${seed}).`);

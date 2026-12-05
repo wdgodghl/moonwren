@@ -6134,6 +6134,22 @@ fn start_fiber_expression_call(
 }
 
 ///|
+fn super_reaches_sequence(
+  superclass : Int32,
+  instance_identifier : Int32,
+  context : RuntimeContext,
+) -> Bool {
+  if superclass >= 0 && superclass < context.classes.length() {
+    context.classes[superclass].inherits_sequence
+  } else if instance_identifier >= 0 &&
+    instance_identifier < context.instances.length() {
+    context.classes[context.instances[instance_identifier].class_identifier].inherits_sequence
+  } else {
+    false
+  }
+}
+
+///|
 fn prepare_evaluated_method_call(
   receiver : Value,
   name : String,
@@ -6141,6 +6157,30 @@ fn prepare_evaluated_method_call(
   span : SourceSpan,
   context : RuntimeContext,
 ) -> FiberExpressionStep {
+  let inherited_sequence = match receiver {
+    SuperValue(superclass, instance_identifier, _, _) =>
+      super_reaches_sequence(superclass, instance_identifier, context) &&
+      find_method_in_class(
+        context,
+        superclass,
+        name,
+        arguments.length(),
+        false,
+        false,
+        false,
+      )
+      is None
+    _ => false
+  }
+  let receiver = if inherited_sequence {
+    match receiver {
+      SuperValue(_, instance_identifier, _, _) =>
+        Value::instance(instance_identifier)
+      _ => receiver
+    }
+  } else {
+    receiver
+  }
   if receiver is SequenceValue(identifier) &&
     context.sequences[identifier].kind
     is SequenceCoreProtocol(class_value, iterate_function, value_function, _) {
@@ -6279,18 +6319,19 @@ fn prepare_evaluated_method_call(
       )
     _ => ()
   }
-  let uses_sequence_methods = match receiver {
-    InstanceValue(identifier) =>
-      context.classes[context.instances[identifier].class_identifier].inherits_sequence &&
-      !instance_has_method(receiver, name, arguments.length(), context)
-    ListValue(_)
-    | RangeValue(_, _, _)
-    | SequenceValue(_)
-    | StringValue(_)
-    | RawStringValue(_)
-    | MapValue(_) => true
-    _ => false
-  }
+  let uses_sequence_methods = inherited_sequence ||
+    (match receiver {
+      InstanceValue(identifier) =>
+        context.classes[context.instances[identifier].class_identifier].inherits_sequence &&
+        !instance_has_method(receiver, name, arguments.length(), context)
+      ListValue(_)
+      | RangeValue(_, _, _)
+      | SequenceValue(_)
+      | StringValue(_)
+      | RawStringValue(_)
+      | MapValue(_) => true
+      _ => false
+    })
   if uses_sequence_methods &&
     (
       receiver is InstanceValue(_) ||
@@ -6362,6 +6403,13 @@ fn prepare_evaluated_method_call(
       span,
       context,
     )
+  }
+  if inherited_sequence {
+    return match
+      invoke_sequence_operation(receiver, name, arguments, span, context) {
+      EvaluationSucceeded(value) => FiberExpressionReady(Literal(value, span))
+      EvaluationFailed(issue) => FiberExpressionFailed(issue)
+    }
   }
   let resolved = match receiver {
     InstanceValue(identifier) =>
@@ -6504,6 +6552,23 @@ fn prepare_evaluated_property_get(
   span : SourceSpan,
   context : RuntimeContext,
 ) -> FiberExpressionStep {
+  let inherited_sequence = match receiver {
+    SuperValue(superclass, instance_identifier, _, _) =>
+      (name == "count" || name == "isEmpty" || name == "toList") &&
+      super_reaches_sequence(superclass, instance_identifier, context) &&
+      find_method_in_class(context, superclass, name, 0, false, true, false)
+      is None
+    _ => false
+  }
+  let receiver = if inherited_sequence {
+    match receiver {
+      SuperValue(_, instance_identifier, _, _) =>
+        Value::instance(instance_identifier)
+      _ => receiver
+    }
+  } else {
+    receiver
+  }
   if name == "count" &&
     receiver is SequenceValue(identifier) &&
     context.sequences[identifier].kind
@@ -6524,13 +6589,14 @@ fn prepare_evaluated_property_get(
     ) {
     return prepare_fiber_display(receiver, span, context, [])
   }
-  let uses_sequence_getters = match receiver {
-    SequenceValue(_) => true
-    InstanceValue(identifier) =>
-      context.classes[context.instances[identifier].class_identifier].inherits_sequence &&
-      !receiver_has_getter(receiver, name, context)
-    _ => false
-  }
+  let uses_sequence_getters = inherited_sequence ||
+    (match receiver {
+      SequenceValue(_) => true
+      InstanceValue(identifier) =>
+        context.classes[context.instances[identifier].class_identifier].inherits_sequence &&
+        !receiver_has_getter(receiver, name, context)
+      _ => false
+    })
   if uses_sequence_getters && name == "isEmpty" {
     // Map's iterator tokens come from its source. Checking emptiness must not
     // evaluate its transformation.
@@ -10252,7 +10318,15 @@ fn read_property(
         Some(resolved) =>
           invoke_user_method(instance_identifier, resolved, [], span, context)
         None =>
-          if superclass < 0 && name == "toString" {
+          if name == "type" &&
+            instance_identifier >= 0 &&
+            instance_identifier < context.instances.length() {
+            EvaluationSucceeded(
+              Value::class_value(
+                context.instances[instance_identifier].class_identifier,
+              ),
+            )
+          } else if name == "toString" {
             if instance_identifier >= 0 &&
               instance_identifier < context.instances.length() {
               let class_identifier = context.instances[instance_identifier].class_identifier
@@ -10268,6 +10342,15 @@ fn read_property(
                 span,
               )
             }
+          } else if super_reaches_sequence(
+              superclass, instance_identifier, context,
+            ) {
+            read_sequence_property(
+              Value::instance(instance_identifier),
+              name,
+              span,
+              context,
+            )
           } else {
             evaluation_error(
               UndefinedMethod,

@@ -194,7 +194,7 @@ fn number_text_hex_value(
     significand = significand + 1UL
   }
   if subnormal {
-    if significand < 0x0010000000000000UL && inexact {
+    if inexact {
       return NumberTextOutOfRange
     }
     return NumberTextParsed((sign | significand).reinterpret_as_double())
