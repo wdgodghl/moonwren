@@ -422,7 +422,7 @@ test "completed and aborted fibers cannot be resumed" {
 ///|
 test "fibers preserve block scopes across suspension" {
   let source = "var fiber = Fiber.new {\n" +
-    "  { var local = 40\n" +
+    "  {\n var local = 40\n" +
     "    var resumed = Fiber.yield(\"block\")\n" +
     "    System.print(local + resumed)\n" +
     "  }\n" +
@@ -435,11 +435,11 @@ test "fibers preserve block scopes across suspension" {
 
 ///|
 test "fibers suspend in conditional branches" {
-  let source = "var fiber = Fiber.new { |enabled|\n" +
+  let source = "var fiber = Fiber.new {\n |enabled|\n" +
     "  if (enabled) {\n" +
     "    var value = Fiber.yield(\"if\")\n" +
     "    return value\n" +
-    "  } else { return \"disabled\" }\n" +
+    "  } else {\n return \"disabled\" \n}\n" +
     "}\n" +
     "System.print(fiber.call(true))\n" +
     "System.print(fiber.call(\"resumed\"))\n"
@@ -472,8 +472,8 @@ test "fibers resume while and for loops without replaying iterations" {
 
 ///|
 test "fibers preserve suspension inside called functions" {
-  let source = "var worker = Fn.new { |base|\n" +
-    "  { var local = base + 1\n" +
+  let source = "var worker = Fn.new {\n |base|\n" +
+    "  {\n var local = base + 1\n" +
     "    var first = Fiber.yield(\"from function\")\n" +
     "    var second = Fiber.yield(local + first)\n" +
     "    return second\n" +
@@ -527,8 +527,8 @@ test "fibers suspend through instance static methods and getters" {
     "    System.print(\"method-after\")\n" +
     "    return resumed + 1\n" +
     "  }\n" +
-    "  answer { return Fiber.yield(20) + 2 }\n" +
-    "  static twice(value) { return Fiber.yield(value) * 2 }\n" +
+    "  answer {\n return Fiber.yield(20) + 2 \n}\n" +
+    "  static twice(value) {\n return Fiber.yield(value) * 2 \n}\n" +
     "}\n" +
     "var worker = Fiber.new {\n" +
     "  var instance = Worker.new()\n" +
@@ -565,9 +565,9 @@ test "nested Fiber calls do not replay completed arguments" {
 test "fibers suspend through operator and subscript methods" {
   let source = "class Yielding {\n" +
     "  construct new() {}\n" +
-    "  +(right) { return Fiber.yield(\"operator\") + right }\n" +
-    "  [index] { return Fiber.yield(\"get\") + index }\n" +
-    "  [index]=(value) { return Fiber.yield(\"set\") + index + value }\n" +
+    "  +(right) {\n return Fiber.yield(\"operator\") + right \n}\n" +
+    "  [index] {\n return Fiber.yield(\"get\") + index \n}\n" +
+    "  [index]=(value) {\n return Fiber.yield(\"set\") + index + value \n}\n" +
     "}\n" +
     "var fiber = Fiber.new {\n" +
     "  var object = Yielding.new()\n" +
@@ -754,11 +754,11 @@ test "Fiber resumes nested collection formatting without replay" {
 test "fibers suspend through constructors and super constructors" {
   let source = "class Base {\n" +
     "  construct new() { _base = Fiber.yield(\"base\") }\n" +
-    "  base { return _base }\n" +
+    "  base {\n return _base \n}\n" +
     "}\n" +
     "class Child is Base {\n" +
-    "  construct new() { super()\n _child = Fiber.yield(\"child\") }\n" +
-    "  total { return this.base + _child }\n" +
+    "  construct new() {\n super()\n _child = Fiber.yield(\"child\") \n}\n" +
+    "  total {\n return this.base + _child \n}\n" +
     "}\n" +
     "var fiber = Fiber.new {\n var child = Child.new()\n return child.total\n}\n" +
     "System.print(fiber.call())\n" +

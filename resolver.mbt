@@ -30,7 +30,8 @@ fn Resolver::new(statements : Array[Stmt]) -> Resolver {
   let globals = [
     "System", "Object", "Bool", "Class", "Fiber", "Fn", "List", "Map", "MapEntry",
     "MapKeySequence", "MapValueSequence", "Null", "Num", "Range", "Sequence", "String",
-    "StringByteSequence", "StringCodePointSequence",
+    "StringByteSequence", "StringCodePointSequence", "MapSequence", "WhereSequence",
+    "SkipSequence", "TakeSequence",
   ]
   for statement in statements {
     match statement {

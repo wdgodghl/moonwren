@@ -46,6 +46,28 @@ test "retained Map views keep their source Map alive during collection" {
 }
 
 ///|
+test "core sequence protocol closures retain sources through collection" {
+  let vm = standard_vm()
+  let source = "var make = Fn.new {\n" +
+    "  var values = {\"a\": 40, \"b\": 2}\n" +
+    "  return MapValueSequence.new(values)\n" +
+    "}\n" +
+    "var view = make.call()\n" +
+    "var sum = Fn.new { view.reduce(0) { |a, b| a + b } }\n"
+  match vm.interpret("main", source) {
+    @moonwren.ProgramCompleted(_, _) => ()
+    @moonwren.ProgramFailed(issues, _) => fail(issues[0].message)
+  }
+  ignore(vm.collect_garbage())
+  let sum = match vm.capture("main", "sum") {
+    @moonwren.VmHandleCreated(handle) => handle
+    @moonwren.VmHandleFailed(issue) => fail(issue.message)
+  }
+  expect_vm_number(vm.call(sum, []), 42.0)
+  vm.close()
+}
+
+///|
 test "persistent VM retains closure state across host calls" {
   let vm = standard_vm()
   let source = "var count = 0\n" + "var next = Fn.new { count = count + 1 }\n"
@@ -72,7 +94,7 @@ test "persistent VM calls instance methods through a strong handle" {
     "    _value = _value + amount\n" +
     "    return _value\n" +
     "  }\n" +
-    "  value { return _value }\n" +
+    "  value {\n return _value \n}\n" +
     "}\n" +
     "var counter = Counter.new(40)\n"
   match vm.interpret("main", source) {

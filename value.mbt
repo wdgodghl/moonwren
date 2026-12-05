@@ -16,6 +16,10 @@ pub(all) enum CoreClass {
   NumClass
   RangeClass
   SequenceClass
+  MapSequenceClass
+  WhereSequenceClass
+  SkipSequenceClass
+  TakeSequenceClass
   StringClass
   StringByteSequenceClass
   StringCodePointSequenceClass
@@ -44,6 +48,10 @@ pub fn CoreClass::name(self : CoreClass) -> String {
     NumClass => "Num"
     RangeClass => "Range"
     SequenceClass => "Sequence"
+    MapSequenceClass => "MapSequence"
+    WhereSequenceClass => "WhereSequence"
+    SkipSequenceClass => "SkipSequence"
+    TakeSequenceClass => "TakeSequence"
     StringClass => "String"
     StringByteSequenceClass => "StringByteSequence"
     StringCodePointSequenceClass => "StringCodePointSequence"

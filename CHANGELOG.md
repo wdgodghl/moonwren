@@ -11,6 +11,12 @@
 - use Wren's byte-offset slicing rules in split, replace, and trim;
 - retain live Map key/value views, helper class identity, and their source
   Maps through explicit collection;
+- expose concrete sequence helper classes and constructors, defer callback
+  validation until invocation, and resume callable-object callbacks;
+- match capturable String errors and validate inline blocks strictly; multiline
+  methods return null unless they return explicitly;
+- use legal Wren block syntax in embedding examples and built-in host modules;
+- add the four concrete lazy-sequence variants to the public CoreClass enum;
 - compare systematic Unicode and arbitrary-byte cases against the pinned VM,
   report allocator-dependent upstream results separately, and gate native,
   browser, SDK archive, and installed-package regressions.

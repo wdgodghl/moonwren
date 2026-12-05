@@ -70,13 +70,28 @@ test "program parser requires statement boundaries" {
 }
 
 ///|
+test "inline blocks reject statements and multiline expression bodies" {
+  let cases = [
+    "class A {\n value { 1\n }\n}\n", "class A {\n value { var x = 1 }\n}\n", "{ var x = 1 }\n",
+    "if (true) { return 42 }\n",
+  ]
+  for source in cases {
+    match @moonwren.parse_program(source) {
+      @moonwren.ProgramParseFailed(issues) => assert_true(issues.length() > 0)
+      @moonwren.ProgramParsed(_) =>
+        fail("inline statement block must be rejected")
+    }
+  }
+}
+
+///|
 test "program parser recognizes classes constructors methods and getters" {
   let source = "class Point {\n" +
     "  construct new(x, y) {\n" +
     "    _x = x\n" +
     "    _y = y\n" +
     "  }\n" +
-    "  sum { return _x + _y }\n" +
+    "  sum {\n return _x + _y \n}\n" +
     "  move(dx, dy) {\n" +
     "    _x = _x + dx\n" +
     "    _y = _y + dy\n" +
@@ -99,7 +114,7 @@ test "program parser recognizes classes constructors methods and getters" {
 test "program parser records superclass names and super constructor calls" {
   let source = "class Child is Parent {\n" +
     "  construct new(value) { super(value) }\n" +
-    "  value { return super.value }\n" +
+    "  value {\n return super.value \n}\n" +
     "}\n"
   match @moonwren.parse_program(source) {
     @moonwren.ProgramParsed(
@@ -147,7 +162,7 @@ test "parser distinguishes field access and assignment" {
 test "parser records static methods getters and fields" {
   let source = "class Registry {\n" +
     "  static put(value) { __value = value }\n" +
-    "  static value { return __value }\n" +
+    "  static value {\n return __value \n}\n" +
     "}\n"
   match @moonwren.parse_program(source) {
     @moonwren.ProgramParsed(

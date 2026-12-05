@@ -164,7 +164,7 @@ class Point {
     _y = _y + dy
   }
 
-  sum { return _x + _y }
+  sum { _x + _y }
 }
 
 var point = Point.new(10, 20)

@@ -4,7 +4,7 @@ foreign class Counter {
   foreign increment(amount)
   foreign value
 
-  doubled { return this.value * 2 }
+  doubled { this.value * 2 }
 }
 
 var counter = Counter.new(20)

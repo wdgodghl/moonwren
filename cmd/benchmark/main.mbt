@@ -2,7 +2,7 @@
 fn procedural_workload() -> String {
   "var total = 0\n" +
   "var n = 0\n" +
-  "while (n < 250) { total = total + n\n n = n + 1 }\n" +
+  "while (n < 250) {\n total = total + n\n n = n + 1 \n}\n" +
   "total\n"
 }
 
@@ -10,7 +10,7 @@ fn procedural_workload() -> String {
 fn collection_workload() -> String {
   "var values = []\n" +
   "var n = 0\n" +
-  "while (n < 100) { values.add(n * 2)\n n = n + 1 }\n" +
+  "while (n < 100) {\n values.add(n * 2)\n n = n + 1 \n}\n" +
   "values[50] + values.count\n"
 }
 
@@ -18,7 +18,7 @@ fn collection_workload() -> String {
 fn fiber_workload() -> String {
   "var worker = Fiber.new {\n" +
   "  var n = 0\n" +
-  "  while (n < 30) { Fiber.yield(n)\n n = n + 1 }\n" +
+  "  while (n < 30) {\n Fiber.yield(n)\n n = n + 1 \n}\n" +
   "}\n" +
   "while (!worker.isDone) worker.call()\n"
 }

@@ -3,7 +3,7 @@ class BaseCounter {
     _value = value
   }
 
-  value { return _value }
+  value { _value }
   increment() { _value = _value + 1 }
 }
 
@@ -23,7 +23,7 @@ class OffsetCounter is DoubleCounter {
     super(value)
   }
 
-  value { return super.value + 2 }
+  value { super.value + 2 }
 }
 
 var counter = OffsetCounter.new(38)

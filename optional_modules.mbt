@@ -100,7 +100,9 @@ let optional_task_source =
   #|    if (!(callable is Fn)) Fiber.abort("Task callable must be a function.")
   #|    return Task.new(Fiber.yield({"$moonwren": "spawn", "callable": callable}))
   #|  }
-  #|  await { return Fiber.yield({"$moonwren": "join", "task": _id}) }
+  #|  await {
+  #| return Fiber.yield({"$moonwren": "join", "task": _id})
+  #|}
   #|  static all(tasks) {
   #|    var ids = []
   #|    for (task in tasks) {

@@ -22,11 +22,11 @@ test "classes support operator subscript and setter signatures" {
   expect_program_value(
     "class Box {\n" +
     "  construct new(value) { _value = value }\n" +
-    "  value { return _value }\n" +
+    "  value {\n return _value \n}\n" +
     "  value=(next) { _value = next }\n" +
-    "  +(other) { return _value + other.value }\n" +
-    "  - { return -_value }\n" +
-    "  [index] { return _value + index }\n" +
+    "  +(other) {\n return _value + other.value \n}\n" +
+    "  - {\n return -_value \n}\n" +
+    "  [index] {\n return _value + index \n}\n" +
     "  [index]=(next) { _value = next + index }\n" +
     "}\n" +
     "var box = Box.new(10)\n" +
@@ -309,7 +309,7 @@ test "classes construct instances and expose state through getters" {
     "    _x = x\n" +
     "    _y = y\n" +
     "  }\n" +
-    "  sum { return _x + _y }\n" +
+    "  sum {\n return _x + _y \n}\n" +
     "}\n" +
     "var point = Point.new(19, 23)\n" +
     "point.sum\n"
@@ -321,7 +321,7 @@ test "instance methods update persistent fields" {
   let source = "class Counter {\n" +
     "  construct new(start) { _value = start }\n" +
     "  add(amount) { _value = _value + amount }\n" +
-    "  value { return _value }\n" +
+    "  value {\n return _value \n}\n" +
     "}\n" +
     "var counter = Counter.new(40)\n" +
     "counter.add(2)\n" +
@@ -333,7 +333,7 @@ test "instance methods update persistent fields" {
 test "instances keep independent field storage" {
   let source = "class Box {\n" +
     "  construct new(value) { _value = value }\n" +
-    "  value { return _value }\n" +
+    "  value {\n return _value \n}\n" +
     "}\n" +
     "var first = Box.new(20)\n" +
     "var second = Box.new(22)\n" +
@@ -345,7 +345,7 @@ test "instances keep independent field storage" {
 test "this refers to the receiving instance" {
   let source = "class Identity {\n" +
     "  construct new() {}\n" +
-    "  self { return this }\n" +
+    "  self {\n return this \n}\n" +
     "}\n" +
     "var value = Identity.new()\n" +
     "value.self == value\n"
@@ -356,7 +356,7 @@ test "this refers to the receiving instance" {
 test "uninitialized instance fields read as null" {
   let source = "class Empty {\n" +
     "  construct new() {}\n" +
-    "  value { return _value }\n" +
+    "  value {\n return _value \n}\n" +
     "}\n" +
     "Empty.new().value\n"
   expect_program_value(source, @moonwren.Value::null())
@@ -367,7 +367,7 @@ test "class methods can read uppercase module variables" {
   let source = "var Offset = 40\n" +
     "class Calculator {\n" +
     "  construct new() {}\n" +
-    "  add(value) { return Offset + value }\n" +
+    "  add(value) {\n return Offset + value \n}\n" +
     "}\n" +
     "Calculator.new().add(2)\n"
   expect_program_value(source, @moonwren.Value::number(42.0))
@@ -376,8 +376,8 @@ test "class methods can read uppercase module variables" {
 ///|
 test "duplicate method signatures are rejected" {
   let source = "class Invalid {\n" +
-    "  value { return 1 }\n" +
-    "  value { return 2 }\n" +
+    "  value {\n return 1 \n}\n" +
+    "  value {\n return 2 \n}\n" +
     "}\n"
   match @moonwren.run(source) {
     @moonwren.ProgramCompleted(_, _) => fail("class should fail")
@@ -395,7 +395,7 @@ test "missing constructors and method arities are diagnosed" {
   }
   let source = "class Box {\n" +
     "  construct new() {}\n" +
-    "  set(value) { return value }\n" +
+    "  set(value) {\n return value \n}\n" +
     "}\n" +
     "Box.new().set()\n"
   match @moonwren.run(source) {
@@ -447,8 +447,8 @@ test "closures returned by methods retain their receiving instance" {
 test "method dispatch distinguishes signatures by arity" {
   let source = "class Select {\n" +
     "  construct new() {}\n" +
-    "  value() { return 20 }\n" +
-    "  value(extra) { return 20 + extra }\n" +
+    "  value() {\n return 20 \n}\n" +
+    "  value(extra) {\n return 20 + extra \n}\n" +
     "}\n" +
     "var select = Select.new()\n" +
     "select.value() + select.value(2)\n"
@@ -460,7 +460,7 @@ test "subclasses inherit methods getters and initialized fields" {
   let source = "class Base {\n" +
     "  construct new(value) { _value = value }\n" +
     "  add(amount) { _value = _value + amount }\n" +
-    "  value { return _value }\n" +
+    "  value {\n return _value \n}\n" +
     "}\n" +
     "class Child is Base {\n" +
     "  construct new(value) { super(value) }\n" +
@@ -475,13 +475,13 @@ test "subclasses inherit methods getters and initialized fields" {
 test "overrides can call superclass methods and getters" {
   let source = "class Base {\n" +
     "  construct new() {}\n" +
-    "  number { return 20 }\n" +
-    "  add(value) { return value + 1 }\n" +
+    "  number {\n return 20 \n}\n" +
+    "  add(value) {\n return value + 1 \n}\n" +
     "}\n" +
     "class Child is Base {\n" +
     "  construct new() { super() }\n" +
-    "  number { return super.number + 1 }\n" +
-    "  add(value) { return super.add(value) + 1 }\n" +
+    "  number {\n return super.number + 1 \n}\n" +
+    "  add(value) {\n return super.add(value) + 1 \n}\n" +
     "}\n" +
     "var child = Child.new()\n" +
     "child.number + child.add(19)\n"
@@ -492,15 +492,15 @@ test "overrides can call superclass methods and getters" {
 test "super lookup advances from each declaring class" {
   let source = "class First {\n" +
     "  construct new() {}\n" +
-    "  value() { return 1 }\n" +
+    "  value() {\n return 1 \n}\n" +
     "}\n" +
     "class Second is First {\n" +
     "  construct new() { super() }\n" +
-    "  value() { return super.value() + 1 }\n" +
+    "  value() {\n return super.value() + 1 \n}\n" +
     "}\n" +
     "class Third is Second {\n" +
     "  construct new() { super() }\n" +
-    "  value() { return super.value() + 40 }\n" +
+    "  value() {\n return super.value() + 40 \n}\n" +
     "}\n" +
     "Third.new().value()\n"
   expect_program_value(source, @moonwren.Value::number(42.0))
@@ -555,7 +555,7 @@ test "missing superclass members produce structured diagnostics" {
   let source = "class Base { construct new() {} }\n" +
     "class Child is Base {\n" +
     "  construct new() { super() }\n" +
-    "  value() { return super.missing() }\n" +
+    "  value() {\n return super.missing() \n}\n" +
     "}\n" +
     "Child.new().value()\n"
   match @moonwren.run(source) {
@@ -569,7 +569,7 @@ test "missing superclass members produce structured diagnostics" {
 test "static methods and getters retain class state" {
   let source = "class Registry {\n" +
     "  static put(value) { __value = value }\n" +
-    "  static value { return __value }\n" +
+    "  static value {\n return __value \n}\n" +
     "}\n" +
     "Registry.put(42)\n" +
     "Registry.value\n"
@@ -579,7 +579,7 @@ test "static methods and getters retain class state" {
 ///|
 test "uninitialized static fields read as null" {
   let source = "class Registry {\n" +
-    "  static value { return __value }\n" +
+    "  static value {\n return __value \n}\n" +
     "}\n" +
     "Registry.value\n"
   expect_program_value(source, @moonwren.Value::null())
@@ -588,7 +588,7 @@ test "uninitialized static fields read as null" {
 ///|
 test "static methods are not inherited" {
   let source = "class Base {\n" +
-    "  static value() { return 20 }\n" +
+    "  static value() {\n return 20 \n}\n" +
     "}\n" +
     "class Child is Base {}\n" +
     "Child.value()\n"
@@ -603,11 +603,11 @@ test "static methods are not inherited" {
 test "static fields are isolated by declaring class" {
   let source = "class Base {\n" +
     "  static increment() { __count = __count == null ? 1 : __count + 1 }\n" +
-    "  static count { return __count }\n" +
+    "  static count {\n return __count \n}\n" +
     "}\n" +
     "class Child is Base {\n" +
     "  static increment() { __count = __count == null ? 1 : __count + 1 }\n" +
-    "  static count { return __count }\n" +
+    "  static count {\n return __count \n}\n" +
     "}\n" +
     "Base.increment()\n" +
     "Child.increment()\n" +
@@ -619,8 +619,8 @@ test "static fields are isolated by declaring class" {
 test "instance and static signatures can coexist" {
   let source = "class Both {\n" +
     "  construct new() {}\n" +
-    "  value() { return 20 }\n" +
-    "  static value() { return 22 }\n" +
+    "  value() {\n return 20 \n}\n" +
+    "  static value() {\n return 22 \n}\n" +
     "}\n" +
     "Both.new().value() + Both.value()\n"
   expect_program_value(source, @moonwren.Value::number(42.0))
@@ -630,7 +630,7 @@ test "instance and static signatures can coexist" {
 test "static fields are available in instance methods" {
   let source = "class Invalid {\n" +
     "  construct new() {}\n" +
-    "  value { return __value }\n" +
+    "  value {\n return __value \n}\n" +
     "}\n" +
     "Invalid.new().value\n"
   expect_program_value(source, @moonwren.Value::null())
@@ -651,8 +651,8 @@ test "while loops support continue and break through nested blocks" {
     "var total = 0\n" +
     "while (count < 6) {\n" +
     "  count = count + 1\n" +
-    "  if (count == 3) { continue }\n" +
-    "  if (count > 4) { break }\n" +
+    "  if (count == 3) {\n continue \n}\n" +
+    "  if (count > 4) {\n break \n}\n" +
     "  total = total + count\n" +
     "}\n" +
     "total\n"
@@ -713,7 +713,7 @@ test "loop control cannot escape a called function" {
 test "loop control cannot escape a called method" {
   let source = "class Invalid {\n" +
     "  construct new() {}\n" +
-    "  skip() { continue }\n" +
+    "  skip() {\n continue \n}\n" +
     "}\n" +
     "while (true) { Invalid.new().skip() }\n"
   match @moonwren.run(source) {
@@ -841,7 +841,7 @@ test "user classes can implement the iteration protocol" {
     "    if (iterator == null) return 0\n" +
     "    return iterator < 1 ? iterator + 1 : false\n" +
     "  }\n" +
-    "  iteratorValue(iterator) { return iterator + 10 }\n" +
+    "  iteratorValue(iterator) {\n return iterator + 10 \n}\n" +
     "}\n" +
     "var total = 0\n" +
     "for (value in Pair.new()) total = total + value\n" +
@@ -853,7 +853,7 @@ test "user classes can implement the iteration protocol" {
 test "iterable classes must implement both protocol methods" {
   let source = "class Broken {\n" +
     "  construct new() {}\n" +
-    "  iterate(iterator) { return iterator == null ? 0 : false }\n" +
+    "  iterate(iterator) {\n return iterator == null ? 0 : false \n}\n" +
     "}\n" +
     "for (value in Broken.new()) value\n"
   match @moonwren.run(source) {
@@ -1093,7 +1093,7 @@ test "modules import values classes and aliases" {
     @moonwren.ModuleSource::new(
       "math",
       "var answer = 21\n" +
-      "class Calculator { static double(value) { return value * 2 } }\n",
+      "class Calculator { static double(value) {\n return value * 2 \n} }\n",
     ),
   ]
   match @moonwren.run_modules("main", modules, 100000) {
@@ -1265,7 +1265,7 @@ test "runtime failures retain cross-module call stacks" {
       "run.call()\n",
     ),
     @moonwren.ModuleSource::new(
-      "math.wren", "class Calculator { static fail() { return 1.missing } }\n",
+      "math.wren", "class Calculator { static fail() {\n return 1.missing \n} }\n",
     ),
   ]
   match @moonwren.run_modules("main.wren", modules, 100000) {

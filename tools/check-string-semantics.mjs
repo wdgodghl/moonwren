@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -9,8 +9,8 @@ const options = Object.fromEntries(Array.from({ length: (process.argv.length - 2
   [process.argv[2 + i * 2], process.argv[3 + i * 2]]));
 assert(options["--official"], "Supply --official <Wren 0.4.0 executable>");
 const official = path.resolve(options["--official"]);
-const candidate = path.resolve(options["--candidate"] ?? path.join(root,
-  "_build/native/debug/build/cmd/main", process.platform === "win32" ? "main.exe" : "main"));
+const candidate = path.resolve(options["--candidate"] ?? ["main", "main.exe"]
+  .map(name => path.join(root, "_build/native/debug/build/cmd/main", name)).find(existsSync) ?? "missing-moonwren-cli");
 const seed = Number(options["--seed"] ?? 20261205);
 let state = seed >>> 0;
 function random(n) {

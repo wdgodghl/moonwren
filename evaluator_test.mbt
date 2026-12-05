@@ -75,9 +75,9 @@ test "standalone evaluation composes core collection callbacks" {
 ///|
 test "standalone evaluation reports errors reached through closure statements" {
   let cases = [
-    "Fn.new { for (v in 3) {} }.call()", "Fn.new { while (true) { return missing } }.call()",
-    "Fn.new { for (v in [1]) { return missing } }.call()", "Fn.new { if (true) { return missing } }.call()",
-    "Fn.new { import \"absent\" }.call()", "Fn.new { break }.call()", "Fn.new { continue }.call()",
+    "Fn.new {\n for (v in 3) {}\n}.call()", "Fn.new {\n while (true) {\n return missing\n }\n}.call()",
+    "Fn.new {\n for (v in [1]) {\n return missing\n }\n}.call()", "Fn.new {\n if (true) {\n return missing\n }\n}.call()",
+    "Fn.new {\n import \"absent\"\n}.call()", "Fn.new {\n break\n}.call()", "Fn.new {\n continue\n}.call()",
   ]
   for source in cases {
     match @moonwren.evaluate(source) {

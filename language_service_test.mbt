@@ -1,7 +1,7 @@
 ///|
 test "language service publishes diagnostics and document symbols" {
   let valid = @moonwren.LanguageDocument::new(
-    "main.wren", "var answer = 40\nclass Math {\n add(value) { return value + answer }\n}\n",
+    "main.wren", "var answer = 40\nclass Math {\n add(value) {\n return value + answer \n}\n}\n",
   )
   assert_eq(valid.diagnostics.length(), 0)
   assert_true(valid.symbols.length() >= 4)

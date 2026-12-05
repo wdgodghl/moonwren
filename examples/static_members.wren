@@ -4,8 +4,8 @@ class Registry {
     __last = value
   }
 
-  static count { return __count }
-  static last { return __last }
+  static count { __count }
+  static last { __last }
 }
 
 class OffsetRegistry is Registry {

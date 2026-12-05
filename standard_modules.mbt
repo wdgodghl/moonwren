@@ -2,7 +2,9 @@
 let standard_json_source =
   #|class Json {
   #|  foreign static parse(text)
-  #|  static stringify(value) { return encode_(value, []) }
+  #|  static stringify(value) {
+  #| return encode_(value, [])
+  #|}
   #|  static encode_(value, seen) {
   #|    if (value == null) return "null"
   #|    if (value is Bool || value is Num) {
@@ -51,13 +53,19 @@ let standard_uuid_source =
 ///|
 let standard_http_source =
   #|class Http {
-  #|  static request(method, url) { return request(method, url, {}, null) }
-  #|  static request(method, url, headers) { return request(method, url, headers, null) }
+  #|  static request(method, url) {
+  #| return request(method, url, {}, null)
+  #|}
+  #|  static request(method, url, headers) {
+  #| return request(method, url, headers, null)
+  #|}
   #|  static request(method, url, headers, body) {
   #|    if (!(method is String) || !(url is String) || !(headers is Map)) Fiber.abort("Http.request expects method, URL, and a header Map.")
   #|    return Fiber.yield({"$moonwren": "http", "method": method, "url": url, "headers": headers, "body": body})
   #|  }
-  #|  static get(url) { return request("GET", url) }
+  #|  static get(url) {
+  #| return request("GET", url)
+  #|}
   #|}
 
 ///|

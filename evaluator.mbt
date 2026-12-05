@@ -94,6 +94,7 @@ priv enum RuntimeSequenceKind {
   SequenceMapView(Int32, String)
   SequenceStringBytes(Array[Value])
   SequenceStringCodePoints(Array[Value], Array[Value], Array[Int32])
+  SequenceCoreProtocol(CoreClass, Int32, Int32, Int32?)
   SequenceMap(Value, Int32)
   SequenceWhere(Value, Int32)
   SequenceSkip(Value, Int32)
@@ -637,6 +638,12 @@ fn bind_core_globals(environment : Environment) -> Unit {
   ignore(environment.bind("Num", Value::core_class(NumClass)))
   ignore(environment.bind("Range", Value::core_class(RangeClass)))
   ignore(environment.bind("Sequence", Value::core_class(SequenceClass)))
+  ignore(environment.bind("MapSequence", Value::core_class(MapSequenceClass)))
+  ignore(
+    environment.bind("WhereSequence", Value::core_class(WhereSequenceClass)),
+  )
+  ignore(environment.bind("SkipSequence", Value::core_class(SkipSequenceClass)))
+  ignore(environment.bind("TakeSequence", Value::core_class(TakeSequenceClass)))
   ignore(environment.bind("String", Value::core_class(StringClass)))
   ignore(
     environment.bind(
@@ -789,9 +796,12 @@ fn runtime_value_to_text(
             }
             text + ")"
           }
+          SequenceCoreProtocol(class_value, _, _, _) =>
+            "instance of " + class_value.name()
           SequenceMapView(_, class_name) => "instance of " + class_name
-          SequenceStringBytes(_) => "<sequence>"
-          SequenceStringCodePoints(_, _, _) => "<sequence>"
+          SequenceStringBytes(_) => "instance of StringByteSequence"
+          SequenceStringCodePoints(_, _, _) =>
+            "instance of StringCodePointSequence"
           SequenceMap(_, _) => "instance of MapSequence"
           SequenceWhere(_, _) => "instance of WhereSequence"
           SequenceSkip(_, _) => "instance of SkipSequence"
@@ -1022,9 +1032,31 @@ fn invalid_binary(
   right : Value,
   span : SourceSpan,
 ) -> EvaluationResult {
+  ignore(right)
+  if (left is StringValue(_) || left is RawStringValue(_)) &&
+    (
+      operator == "+" ||
+      operator == "<" ||
+      operator == "<=" ||
+      operator == ">" ||
+      operator == ">="
+    ) {
+    return evaluation_error(
+      InvalidOperand,
+      "Right operand must be a string.",
+      span,
+    )
+  }
+  if left is NumberValue(_) {
+    return evaluation_error(
+      InvalidOperand,
+      "Right operand must be a number.",
+      span,
+    )
+  }
   evaluation_error(
     InvalidOperand,
-    "operator '\{operator}' does not accept \{left.type_name()} and \{right.type_name()}",
+    "\{left.type_name()} does not implement '\{operator}(_)'.",
     span,
   )
 }
@@ -1287,7 +1319,7 @@ fn evaluate_binary_values(
             None =>
               evaluation_error(
                 InvalidOperand,
-                "String repetition count must be a non-negative integer",
+                "Count must be a non-negative integer.",
                 span,
               )
             Some(count) => {
@@ -1385,6 +1417,12 @@ fn core_class_for_value(value : Value, context : RuntimeContext) -> Value {
     SequenceValue(identifier) =>
       if identifier >= 0 && identifier < context.sequences.length() {
         match context.sequences[identifier].kind {
+          SequenceMap(_, _) => Value::core_class(MapSequenceClass)
+          SequenceCoreProtocol(class_value, _, _, _) =>
+            Value::core_class(class_value)
+          SequenceWhere(_, _) => Value::core_class(WhereSequenceClass)
+          SequenceSkip(_, _) => Value::core_class(SkipSequenceClass)
+          SequenceTake(_, _) => Value::core_class(TakeSequenceClass)
           SequenceMapView(_, "MapKeySequence") =>
             Value::core_class(MapKeySequenceClass)
           SequenceMapView(_, "MapValueSequence") =>
@@ -1446,6 +1484,11 @@ fn value_is_core_class(
         true
       } else if identifier >= 0 && identifier < context.sequences.length() {
         match context.sequences[identifier].kind {
+          SequenceMap(_, _) => target == MapSequenceClass
+          SequenceCoreProtocol(class_value, _, _, _) => target == class_value
+          SequenceWhere(_, _) => target == WhereSequenceClass
+          SequenceSkip(_, _) => target == SkipSequenceClass
+          SequenceTake(_, _) => target == TakeSequenceClass
           SequenceMapView(_, "MapKeySequence") => target == MapKeySequenceClass
           SequenceMapView(_, "MapValueSequence") =>
             target == MapValueSequenceClass
@@ -2683,7 +2726,7 @@ fn read_subscript(
         RangeValue(from, to, inclusive) =>
           read_string_range(bytes, from, to, inclusive, span)
         value =>
-          match collection_index(value, byte_length, false, span) {
+          match string_primitive_index(value, byte_length, "Subscript", span) {
             CollectionIndexSucceeded(index) =>
               match string_value_at_byte_from_bytes(bytes, index) {
                 Some(value) => EvaluationSucceeded(value)
@@ -2702,6 +2745,18 @@ fn read_subscript(
       if identifier < 0 || identifier >= context.sequences.length() {
         evaluation_error(InvalidOperand, "sequence is not available", span)
       } else {
+        if context.sequences[identifier].kind
+          is SequenceCoreProtocol(class_value, _, value_function, _) {
+          if class_value == StringByteSequenceClass ||
+            class_value == StringCodePointSequenceClass {
+            return invoke_function(value_function, [index], span, context)
+          }
+          return evaluation_error(
+            UndefinedMethod,
+            "\{class_value.name()} does not implement '[_]'.",
+            span,
+          )
+        }
         let indexed = match context.sequences[identifier].kind {
           SequenceSnapshot(items) => items
           SequenceStringBytes(items) => items
@@ -2713,7 +2768,7 @@ fn read_subscript(
               span,
             )
         }
-        match collection_index(index, indexed.length(), false, span) {
+        match string_primitive_index(index, indexed.length(), "Index", span) {
           CollectionIndexSucceeded(position) =>
             EvaluationSucceeded(indexed[position])
           CollectionIndexFailed(issue) => EvaluationFailed(issue)
@@ -2959,23 +3014,65 @@ fn indexed_string_view_iterator(
   span : SourceSpan,
 ) -> EvaluationResult {
   if name == "iteratorValue" && arguments.length() == 1 {
-    match arguments[0] {
-      NumberValue(number) => {
-        let raw = number.to_int()
-        if raw.to_double() == number && raw < 0 {
-          return indexed_iterator(
-            owner,
-            items,
-            name,
-            [Value::number((items.length() + raw).to_double())],
-            span,
-          )
-        }
-      }
-      _ => ()
+    return match
+      string_primitive_index(arguments[0], items.length(), "Index", span) {
+      CollectionIndexSucceeded(index) => EvaluationSucceeded(items[index])
+      CollectionIndexFailed(issue) => EvaluationFailed(issue)
     }
   }
   indexed_iterator(owner, items, name, arguments, span)
+}
+
+///|
+fn string_primitive_index(
+  value : Value,
+  length : Int32,
+  label : String,
+  span : SourceSpan,
+) -> CollectionIndexResult {
+  let number = match value {
+    NumberValue(number) => number
+    _ =>
+      return CollectionIndexFailed(
+        Diagnostic::new(
+          Runtime,
+          InvalidIndex,
+          if label == "Subscript" {
+            "Subscript must be a number or a range."
+          } else {
+            "\{label} must be a number."
+          },
+          span,
+        ),
+      )
+  }
+  if number.floor() != number {
+    return CollectionIndexFailed(
+      Diagnostic::new(
+        Runtime,
+        InvalidIndex,
+        "\{label} must be an integer.",
+        span,
+      ),
+    )
+  }
+  let normalized = if number < 0.0 {
+    number + length.to_double()
+  } else {
+    number
+  }
+  if normalized < 0.0 || normalized >= length.to_double() {
+    CollectionIndexFailed(
+      Diagnostic::new(
+        Runtime,
+        IndexOutOfBounds,
+        "\{label} out of bounds.",
+        span,
+      ),
+    )
+  } else {
+    CollectionIndexSucceeded(normalized.to_int())
+  }
 }
 
 ///|
@@ -3012,7 +3109,7 @@ fn code_point_view_iterator(
       if current.to_double() != number {
         return evaluation_error(
           InvalidOperand,
-          "StringCodePointSequence iterator must be an integer",
+          "Iterator must be an integer.",
           span,
         )
       }
@@ -3029,12 +3126,7 @@ fn code_point_view_iterator(
         EvaluationSucceeded(Value::bool(false))
       }
     }
-    value =>
-      evaluation_error(
-        InvalidOperand,
-        "StringCodePointSequence iterator must be null or Num, received \{value.type_name()}",
-        span,
-      )
+    _ => evaluation_error(InvalidOperand, "Iterator must be a number.", span)
   }
 }
 
@@ -3054,29 +3146,16 @@ fn string_iterator(
         let raw = number.to_int()
         let index = if raw < 0 { bytes.length() + raw } else { raw }
         if raw.to_double() != number {
-          evaluation_error(
-            InvalidOperand,
-            "String iterator must be an integer",
-            span,
-          )
+          evaluation_error(InvalidOperand, "Iterator must be an integer.", span)
         } else {
           match string_value_at_byte_from_bytes(bytes, index) {
             Some(value) => EvaluationSucceeded(value)
             None =>
-              evaluation_error(
-                InvalidOperand,
-                "String iterator is outside the valid range",
-                span,
-              )
+              evaluation_error(InvalidOperand, "Iterator out of bounds.", span)
           }
         }
       }
-      value =>
-        evaluation_error(
-          InvalidOperand,
-          "String iterator must be a Num, received \{value.type_name()}",
-          span,
-        )
+      _ => evaluation_error(InvalidOperand, "Iterator must be a number.", span)
     }
   }
   match arguments[0] {
@@ -3091,7 +3170,7 @@ fn string_iterator(
       if current.to_double() != number {
         return evaluation_error(
           InvalidOperand,
-          "String iterator must be an integer",
+          "Iterator must be an integer.",
           span,
         )
       }
@@ -3108,12 +3187,7 @@ fn string_iterator(
         EvaluationSucceeded(Value::bool(false))
       }
     }
-    value =>
-      evaluation_error(
-        InvalidOperand,
-        "String iterator must be null or Num, received \{value.type_name()}",
-        span,
-      )
+    _ => evaluation_error(InvalidOperand, "Iterator must be a number.", span)
   }
 }
 
@@ -3367,11 +3441,19 @@ fn invalid_string_argument(
   value : Value,
   span : SourceSpan,
 ) -> EvaluationResult {
-  evaluation_error(
-    InvalidOperand,
-    "String.\{name} argument \{position} must be a String, received \{value.type_name()}",
-    span,
-  )
+  ignore(value)
+  let message = if name == "trim" || name == "trimStart" || name == "trimEnd" {
+    "Characters must be a string."
+  } else if name == "split" {
+    "Delimiter must be a non-empty string."
+  } else if name == "replace" && position == 1 {
+    "From must be a non-empty string."
+  } else if name == "replace" {
+    "To must be a string."
+  } else {
+    "Argument must be a string."
+  }
+  evaluation_error(InvalidOperand, message, span)
 }
 
 ///|
@@ -3465,6 +3547,40 @@ fn invoke_string_bytes_method(
   span : SourceSpan,
   context : RuntimeContext,
 ) -> EvaluationResult {
+  if name == "byteAt_" || name == "codePointAt_" {
+    if arguments.length() != 1 {
+      return invalid_collection_arity(
+        "String",
+        name,
+        1,
+        arguments.length(),
+        span,
+      )
+    }
+    return match
+      string_primitive_index(arguments[0], bytes.length(), "Index", span) {
+      CollectionIndexFailed(issue) => EvaluationFailed(issue)
+      CollectionIndexSucceeded(index) =>
+        EvaluationSucceeded(
+          Value::number(
+            (if name == "byteAt_" {
+              bytes[index]
+            } else {
+              wren_code_point_at(bytes, index)
+            }).to_double(),
+          ),
+        )
+    }
+  }
+  if name == "iterateByte_" {
+    return indexed_string_view_iterator(
+      "StringByteSequence",
+      bytes.map(fn(byte) { Value::number(byte.to_double()) }),
+      "iterate",
+      arguments,
+      span,
+    )
+  }
   if name == "iterate" || name == "iteratorValue" {
     return string_iterator(bytes, name, arguments, span)
   }
@@ -3490,7 +3606,7 @@ fn invoke_string_bytes_method(
             if needle.length() == 0 {
               evaluation_error(
                 InvalidOperand,
-                "String.split separator must not be empty",
+                "Delimiter must be a non-empty string.",
                 span,
               )
             } else {
@@ -3541,7 +3657,7 @@ fn invoke_string_bytes_method(
             if raw.to_double() != number {
               return evaluation_error(
                 InvalidOperand,
-                "String.indexOf start must be an integer",
+                "Start must be an integer.",
                 span,
               )
             }
@@ -3549,16 +3665,16 @@ fn invoke_string_bytes_method(
             if normalized < 0 || normalized >= length {
               return evaluation_error(
                 IndexOutOfBounds,
-                "String.indexOf start is outside the valid range",
+                "Start out of bounds.",
                 span,
               )
             }
             normalized
           }
-          value =>
+          _ =>
             return evaluation_error(
               InvalidOperand,
-              "String.indexOf start must be a Num, received \{value.type_name()}",
+              "Start must be a number.",
               span,
             )
         }
@@ -3650,7 +3766,7 @@ fn invoke_string_bytes_method(
         if old.length() == 0 {
           evaluation_error(
             InvalidOperand,
-            "String.replace search text must not be empty",
+            "From must be a non-empty string.",
             span,
           )
         } else {
@@ -3815,6 +3931,30 @@ fn advance_sequence_iterator(
     EvaluationSucceeded(Value::bool(false))
   }
   match context.sequences[sequence_identifier].kind {
+    SequenceCoreProtocol(_, iterate_function, value_function, _) =>
+      match
+        invoke_function(
+          iterate_function,
+          [iterator.source_iterator],
+          span,
+          context,
+        ) {
+        EvaluationFailed(issue) => EvaluationFailed(issue)
+        EvaluationSucceeded(next) =>
+          if !next.is_truthy() {
+            complete()
+          } else {
+            iterator.source_iterator = next
+            match invoke_function(value_function, [next], span, context) {
+              EvaluationFailed(issue) => EvaluationFailed(issue)
+              EvaluationSucceeded(value) => {
+                iterator.current = value
+                iterator.yielded = iterator.yielded + 1
+                EvaluationSucceeded(Value::iterator(iterator_identifier))
+              }
+            }
+          }
+      }
     SequenceSnapshot(items) =>
       if iterator.yielded >= items.length() {
         complete()
@@ -4034,6 +4174,18 @@ fn continue_fiber_iterator_value_callback(
 }
 
 ///|
+fn uses_scripted_sequence_protocol(
+  value : Value,
+  context : RuntimeContext,
+) -> Bool {
+  value is InstanceValue(_) ||
+  (
+    value is SequenceValue(identifier) &&
+    context.sequences[identifier].kind is SequenceCoreProtocol(_, _, _, _)
+  )
+}
+
+///|
 fn read_fiber_iterator_value(
   iterable : Value,
   iterator : Value,
@@ -4094,7 +4246,7 @@ fn read_fiber_iterator_value(
       context,
     )
   }
-  if iterable is InstanceValue(_) {
+  if uses_scripted_sequence_protocol(iterable, context) {
     return continue_fiber_protocol_call(
       prepare_evaluated_method_call(
         iterable,
@@ -4506,7 +4658,7 @@ fn advance_fiber_position(
     }
   }
   continue_fiber_protocol_call(
-    if iterable is InstanceValue(_) {
+    if uses_scripted_sequence_protocol(iterable, context) {
       prepare_evaluated_method_call(
         iterable,
         "iterate",
@@ -4536,6 +4688,22 @@ fn advance_fiber_iterable(
   context : RuntimeContext,
   position_only~ : Bool = false,
 ) -> FiberIteratorStep {
+  if uses_scripted_sequence_protocol(iterable, context) {
+    return continue_fiber_protocol_call(
+      prepare_evaluated_method_call(
+        iterable,
+        "iterate",
+        [iterator],
+        span,
+        context,
+      ),
+      iterable,
+      None,
+      span,
+      context,
+      position_only~,
+    )
+  }
   match iterable {
     InstanceValue(_) =>
       return continue_fiber_protocol_call(
@@ -4642,11 +4810,34 @@ fn collect_iterable_values(
 }
 
 ///|
-fn expect_function_identifier(value : Value) -> Int32? {
-  match value {
-    FunctionValue(identifier) => Some(identifier)
-    _ => None
+fn sequence_callback_identifier(
+  value : Value,
+  arity : Int32,
+  span : SourceSpan,
+  context : RuntimeContext,
+) -> Int32 {
+  if value is FunctionValue(identifier) {
+    return identifier
   }
+  let environment = Environment::new()
+  ignore(environment.bind("$callback", value))
+  let parameters = if arity == 1 { ["value"] } else { ["left", "right"] }
+  let arguments = parameters.map(fn(name) { Expr::Variable(name, span) })
+  let identifier = context.closures.length()
+  context.closures.push({
+    parameters,
+    body: [
+      ReturnStatement(
+        Some(MethodCall(Variable("$callback", span), "call", arguments, span)),
+        span,
+      ),
+    ],
+    environment,
+    source_name: context.current_source,
+    callable: "Fn.call",
+    alive: true,
+  })
+  identifier
 }
 
 ///|
@@ -5870,6 +6061,33 @@ fn prepare_evaluated_method_call(
   span : SourceSpan,
   context : RuntimeContext,
 ) -> FiberExpressionStep {
+  if receiver is SequenceValue(identifier) &&
+    context.sequences[identifier].kind
+    is SequenceCoreProtocol(class_value, iterate_function, value_function, _) {
+    let function_identifier = if name == "iterate" {
+      Some(iterate_function)
+    } else if name == "iteratorValue" ||
+      (
+        name == "[]" &&
+        (
+          class_value == StringByteSequenceClass ||
+          class_value == StringCodePointSequenceClass
+        )
+      ) {
+      Some(value_function)
+    } else {
+      None
+    }
+    if function_identifier is Some(function_identifier) {
+      return start_fiber_expression_call(
+        function_identifier,
+        arguments,
+        None,
+        span,
+        context,
+      )
+    }
+  }
   if receiver is FiberValue(_) &&
     (name == "call" || name == "try" || name == "transfer") {
     return match invoke_method(receiver, name, arguments, span, context) {
@@ -6019,47 +6237,51 @@ fn prepare_evaluated_method_call(
   if uses_sequence_methods &&
     (name == "all" || name == "any" || name == "count" || name == "each") &&
     arguments.length() == 1 {
-    match arguments[0] {
-      FunctionValue(function_identifier) =>
-        return execute_fiber_sequence_operation(
-          receiver,
-          Value::null(),
-          function_identifier,
-          name,
-          Value::bool(name == "all"),
-          0,
-          span,
-          context,
-        )
-      _ => ()
-    }
+    let function_identifier = sequence_callback_identifier(
+      arguments[0],
+      1,
+      span,
+      context,
+    )
+    return execute_fiber_sequence_operation(
+      receiver,
+      Value::null(),
+      function_identifier,
+      name,
+      Value::bool(name == "all"),
+      0,
+      span,
+      context,
+    )
   }
   if uses_sequence_methods &&
     name == "reduce" &&
     (arguments.length() == 1 || arguments.length() == 2) {
     let function_position = arguments.length() - 1
-    match arguments[function_position] {
-      FunctionValue(function_identifier) =>
-        return execute_fiber_sequence_operation(
-          receiver,
-          Value::null(),
-          function_identifier,
-          if arguments.length() == 1 {
-            "reduce:first"
-          } else {
-            "reduce"
-          },
-          if arguments.length() == 1 {
-            Value::null()
-          } else {
-            arguments[0]
-          },
-          0,
-          span,
-          context,
-        )
-      _ => ()
-    }
+    let function_identifier = sequence_callback_identifier(
+      arguments[function_position],
+      2,
+      span,
+      context,
+    )
+    return execute_fiber_sequence_operation(
+      receiver,
+      Value::null(),
+      function_identifier,
+      if arguments.length() == 1 {
+        "reduce:first"
+      } else {
+        "reduce"
+      },
+      if arguments.length() == 1 {
+        Value::null()
+      } else {
+        arguments[0]
+      },
+      0,
+      span,
+      context,
+    )
   }
   let resolved = match receiver {
     InstanceValue(identifier) =>
@@ -6202,6 +6424,18 @@ fn prepare_evaluated_property_get(
   span : SourceSpan,
   context : RuntimeContext,
 ) -> FiberExpressionStep {
+  if name == "count" &&
+    receiver is SequenceValue(identifier) &&
+    context.sequences[identifier].kind
+    is SequenceCoreProtocol(_, _, _, Some(function_identifier)) {
+    return start_fiber_expression_call(
+      function_identifier,
+      [],
+      None,
+      span,
+      context,
+    )
+  }
   if name == "toString" &&
     (
       receiver is ListValue(_) ||
@@ -6227,7 +6461,7 @@ fn prepare_evaluated_property_get(
         _ => break
       }
     }
-    if source is InstanceValue(_) {
+    if uses_scripted_sequence_protocol(source, context) {
       return finish_fiber_emptiness(
         prepare_evaluated_method_call(
           source,
@@ -6711,7 +6945,12 @@ fn prepare_fiber_expression(
                 EvaluationFailed(issue) => return FiberExpressionFailed(issue)
                 EvaluationSucceeded(value) => value
               }
-              if instance_has_method(receiver_value, "[]", 1, context) {
+              if instance_has_method(receiver_value, "[]", 1, context) ||
+                (
+                  receiver_value is SequenceValue(identifier) &&
+                  context.sequences[identifier].kind
+                  is SequenceCoreProtocol(_, _, _, _)
+                ) {
                 prepare_evaluated_method_call(
                   receiver_value,
                   "[]",
@@ -8297,10 +8536,12 @@ fn invoke_sequence_operation(
           span,
         )
       }
-      let function_identifier = match expect_function_identifier(arguments[0]) {
-        Some(identifier) => identifier
-        None => return invalid_function_argument(owner, name, span)
-      }
+      let function_identifier = sequence_callback_identifier(
+        arguments[0],
+        1,
+        span,
+        context,
+      )
       if name == "map" {
         return EvaluationSucceeded(
           context.new_sequence_kind(SequenceMap(receiver, function_identifier)),
@@ -8437,11 +8678,12 @@ fn invoke_sequence_operation(
         )
       }
       let function_position = arguments.length() - 1
-      let function_identifier = match
-        expect_function_identifier(arguments[function_position]) {
-        Some(identifier) => identifier
-        None => return invalid_function_argument(owner, name, span)
-      }
+      let function_identifier = sequence_callback_identifier(
+        arguments[function_position],
+        2,
+        span,
+        context,
+      )
       let mut iterator = Value::null()
       let mut accumulator = arguments[0]
       if arguments.length() == 1 {
@@ -8550,6 +8792,17 @@ fn invoke_sequence_method(
   }
   if name == "iterate" || name == "iteratorValue" {
     match context.sequences[identifier].kind {
+      SequenceCoreProtocol(_, iterate_function, value_function, _) =>
+        return invoke_function(
+          if name == "iterate" {
+            iterate_function
+          } else {
+            value_function
+          },
+          arguments,
+          span,
+          context,
+        )
       SequenceSnapshot(items) =>
         return indexed_iterator("Sequence", items, name, arguments, span)
       SequenceMapView(map, class_name) =>
@@ -8911,6 +9164,18 @@ fn invoke_map_method(
     return evaluation_error(InvalidOperand, "map is not available", span)
   }
   let entries = context.maps[identifier].entries
+  if name == "keyIteratorValue_" || name == "valueIteratorValue_" {
+    let values = entries.map(fn(entry) {
+      if name == "keyIteratorValue_" {
+        entry.key
+      } else {
+        entry.value
+      }
+    })
+    return sparse_indexed_iterator(
+      "Map", values, "iteratorValue", arguments, span,
+    )
+  }
   if name == "iterate" || name == "iteratorValue" {
     if arguments.length() != 1 {
       return invalid_collection_arity("Map", name, 1, arguments.length(), span)
@@ -9080,6 +9345,95 @@ fn parse_decimal_string(text : String) -> Double? {
 }
 
 ///|
+fn core_protocol_closure(
+  source : String,
+  environment : Environment,
+  context : RuntimeContext,
+) -> Int32 {
+  let (parameters, body) = match parse_expression(source) {
+    ExpressionParsed(FunctionLiteral(parameters, body, _)) => (parameters, body)
+    _ => abort("invalid internal sequence protocol function")
+  }
+  let identifier = context.closures.length()
+  context.closures.push({
+    parameters,
+    body,
+    environment: environment.capture(),
+    source_name: context.current_source,
+    callable: "Fn.call",
+    alive: true,
+  })
+  identifier
+}
+
+///|
+fn new_core_sequence_protocol(
+  class_value : CoreClass,
+  arguments : Array[Value],
+  context : RuntimeContext,
+) -> Value {
+  let environment = Environment::new()
+  ignore(environment.bind("source", arguments[0]))
+  if arguments.length() == 2 {
+    ignore(environment.bind("callback", arguments[1]))
+    ignore(environment.bind("limit", arguments[1]))
+  }
+  ignore(environment.bind("taken", Value::number(0.0)))
+  let iterate_source = match class_value {
+    SkipSequenceClass =>
+      "Fn.new { |iterator|\n" +
+      "if (iterator) return source.iterate(iterator)\n" +
+      "var next = source.iterate(iterator)\nvar remaining = limit\n" +
+      "while (remaining > 0 && next) {\nnext = source.iterate(next)\nremaining = remaining - 1\n}\nreturn next\n}"
+    TakeSequenceClass =>
+      "Fn.new { |iterator|\n" +
+      "if (!iterator) taken = 1 else taken = taken + 1\n" +
+      "return taken > limit ? null : source.iterate(iterator)\n}"
+    WhereSequenceClass =>
+      "Fn.new { |iterator|\n" +
+      "while (iterator = source.iterate(iterator)) {\n" +
+      "if (callback.call(source.iteratorValue(iterator))) return iterator\n}\nreturn iterator\n}"
+    StringByteSequenceClass =>
+      "Fn.new { |iterator| source.iterateByte_(iterator) }"
+    _ => "Fn.new { |iterator| source.iterate(iterator) }"
+  }
+  let value_source = match class_value {
+    MapSequenceClass =>
+      "Fn.new { |iterator| callback.call(source.iteratorValue(iterator)) }"
+    MapKeySequenceClass =>
+      "Fn.new { |iterator| source.keyIteratorValue_(iterator) }"
+    MapValueSequenceClass =>
+      "Fn.new { |iterator| source.valueIteratorValue_(iterator) }"
+    StringByteSequenceClass => "Fn.new { |iterator| source.byteAt_(iterator) }"
+    StringCodePointSequenceClass =>
+      "Fn.new { |iterator| source.codePointAt_(iterator) }"
+    _ => "Fn.new { |iterator| source.iteratorValue(iterator) }"
+  }
+  let iterate_function = core_protocol_closure(
+    iterate_source, environment, context,
+  )
+  let value_function = core_protocol_closure(value_source, environment, context)
+  let count_function = match class_value {
+    StringByteSequenceClass =>
+      Some(
+        core_protocol_closure(
+          "Fn.new { source.byteCount_ }", environment, context,
+        ),
+      )
+    StringCodePointSequenceClass =>
+      Some(
+        core_protocol_closure("Fn.new { source.count }", environment, context),
+      )
+    _ => None
+  }
+  context.new_sequence_kind(
+    SequenceCoreProtocol(
+      class_value, iterate_function, value_function, count_function,
+    ),
+  )
+}
+
+///|
 fn invoke_core_class_method(
   class_value : CoreClass,
   name : String,
@@ -9087,6 +9441,38 @@ fn invoke_core_class_method(
   span : SourceSpan,
   context : RuntimeContext,
 ) -> EvaluationResult {
+  if name == "new" &&
+    (
+      class_value == MapSequenceClass ||
+      class_value == WhereSequenceClass ||
+      class_value == SkipSequenceClass ||
+      class_value == TakeSequenceClass ||
+      class_value == MapKeySequenceClass ||
+      class_value == MapValueSequenceClass ||
+      class_value == StringByteSequenceClass ||
+      class_value == StringCodePointSequenceClass
+    ) {
+    let arity = if class_value == MapSequenceClass ||
+      class_value == WhereSequenceClass ||
+      class_value == SkipSequenceClass ||
+      class_value == TakeSequenceClass {
+      2
+    } else {
+      1
+    }
+    if arguments.length() != arity {
+      return invalid_collection_arity(
+        class_value.name(),
+        name,
+        arity,
+        arguments.length(),
+        span,
+      )
+    }
+    return EvaluationSucceeded(
+      new_core_sequence_protocol(class_value, arguments, context),
+    )
+  }
   match (class_value, name) {
     (ObjectClass, "same") =>
       if arguments.length() != 2 {
@@ -9229,28 +9615,36 @@ fn invoke_core_class_method(
         invalid_collection_arity("String", name, 1, arguments.length(), span)
       } else {
         match arguments[0] {
-          NumberValue(number) => {
-            let code_point = number.to_int()
-            if code_point.to_double() != number ||
-              code_point < 0 ||
-              code_point > 0x10ffff {
+          NumberValue(number) =>
+            if number.floor() != number {
               evaluation_error(
                 InvalidOperand,
-                "String.fromCodePoint expects a valid Unicode code point",
+                "Code point must be an integer.",
+                span,
+              )
+            } else if number < 0.0 {
+              evaluation_error(
+                InvalidOperand,
+                "Code point cannot be negative.",
+                span,
+              )
+            } else if number > 1114111.0 {
+              evaluation_error(
+                InvalidOperand,
+                "Code point cannot be greater than 0x10ffff.",
                 span,
               )
             } else {
               EvaluationSucceeded(
                 string_value_from_bytes(
-                  string_bytes_from_code_point(code_point),
+                  string_bytes_from_code_point(number.to_int()),
                 ),
               )
             }
-          }
-          value =>
+          _ =>
             evaluation_error(
               InvalidOperand,
-              "String.fromCodePoint expects a Num, received \{value.type_name()}",
+              "Code point must be a number.",
               span,
             )
         }
@@ -9260,28 +9654,25 @@ fn invoke_core_class_method(
         invalid_collection_arity("String", name, 1, arguments.length(), span)
       } else {
         match arguments[0] {
-          NumberValue(number) => {
-            let byte = number.to_int()
-            if byte.to_double() != number || byte < 0 || byte > 255 {
+          NumberValue(number) =>
+            if number.floor() != number {
+              evaluation_error(InvalidOperand, "Byte must be an integer.", span)
+            } else if number < 0.0 {
+              evaluation_error(InvalidOperand, "Byte cannot be negative.", span)
+            } else if number > 255.0 {
               evaluation_error(
                 InvalidOperand,
-                "String.fromByte expects an integer from 0 through 255",
+                "Byte cannot be greater than 0xff.",
                 span,
               )
-            } else if byte <= 0x7f {
+            } else if number <= 127.0 {
               EvaluationSucceeded(
-                Value::string(byte.unsafe_to_char().to_string()),
+                Value::string(number.to_int().unsafe_to_char().to_string()),
               )
             } else {
-              EvaluationSucceeded(Value::raw_string([byte]))
+              EvaluationSucceeded(Value::raw_string([number.to_int()]))
             }
-          }
-          value =>
-            evaluation_error(
-              InvalidOperand,
-              "String.fromByte expects a Num, received \{value.type_name()}",
-              span,
-            )
+          _ => evaluation_error(InvalidOperand, "Byte must be a number.", span)
         }
       }
     _ =>
@@ -9661,6 +10052,10 @@ fn read_core_class_property(
       class_value == MapClass ||
       class_value == MapKeySequenceClass ||
       class_value == MapValueSequenceClass ||
+      class_value == MapSequenceClass ||
+      class_value == WhereSequenceClass ||
+      class_value == SkipSequenceClass ||
+      class_value == TakeSequenceClass ||
       class_value == RangeClass ||
       class_value == StringClass ||
       class_value == StringByteSequenceClass ||
@@ -9971,6 +10366,10 @@ fn read_property(
     NumberValue(number) => read_number_property(number, name, span)
     StringValue(text) =>
       match name {
+        "byteCount_" =>
+          EvaluationSucceeded(
+            Value::number(utf8_bytes(text).length().to_double()),
+          )
         "count" =>
           EvaluationSucceeded(
             Value::number(string_count_from_bytes(utf8_bytes(text)).to_double()),
@@ -9999,6 +10398,8 @@ fn read_property(
       }
     RawStringValue(bytes) =>
       match name {
+        "byteCount_" =>
+          EvaluationSucceeded(Value::number(bytes.length().to_double()))
         "count" =>
           EvaluationSucceeded(
             Value::number(string_count_from_bytes(bytes).to_double()),
@@ -10090,6 +10491,10 @@ fn read_property(
     SequenceValue(identifier) =>
       if identifier < 0 || identifier >= context.sequences.length() {
         evaluation_error(InvalidOperand, "sequence is not available", span)
+      } else if name == "count" &&
+        context.sequences[identifier].kind
+        is SequenceCoreProtocol(_, _, _, Some(function_identifier)) {
+        invoke_function(function_identifier, [], span, context)
       } else if name == "type" {
         EvaluationSucceeded(core_class_for_value(receiver, context))
       } else {
@@ -11370,6 +11775,13 @@ fn mark_sequence(
       }
       for offset in offsets {
         mark_runtime_value(offset, context, marks)
+      }
+    }
+    SequenceCoreProtocol(_, iterate_function, value_function, count_function) => {
+      mark_closure(iterate_function, context, marks)
+      mark_closure(value_function, context, marks)
+      if count_function is Some(function_identifier) {
+        mark_closure(function_identifier, context, marks)
       }
     }
     SequenceMap(source, function_identifier)

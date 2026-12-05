@@ -1,0 +1,51 @@
+[2, 4, 6]
+[2, 3]
+6
+null
+true
+false
+0
+0
+0
+[2, 4, 6]
+[2, 3]
+[3]
+[1]
+[1, 2, 3]
+[]
+MapSequence
+Sequence
+WhereSequence
+Sequence
+SkipSequence
+Sequence
+TakeSequence
+Sequence
+true
+true
+true
+true
+[one]
+[1]
+[195, 169]
+[233]
+instance of StringByteSequence
+instance of StringCodePointSequence
+Characters must be a string.
+Characters must be a string.
+Characters must be a string.
+Argument must be a string.
+Delimiter must be a non-empty string.
+From must be a non-empty string.
+1
+2
+3
+[2, 4, 6]
+1
+2
+3
+[2, 4, 6]
+2
+1
+0
+[3]

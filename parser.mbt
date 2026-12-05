@@ -1103,11 +1103,33 @@ fn Parser::import_declaration(self : Parser, start : Token) -> Stmt {
 
 ///|
 fn Parser::block_statement(self : Parser, opening : Token) -> Stmt {
-  self.skip_newlines()
   let statements : Array[Stmt] = []
-  while !self.check(RightBrace) && !self.check(Eof) {
-    statements.push(self.declaration())
+  if self.take(Newline) {
     self.skip_newlines()
+    while !self.check(RightBrace) && !self.check(Eof) {
+      let statement = self.declaration()
+      if self.check(RightBrace) &&
+        statement.span().end.line == self.current_token().span.start.line {
+        self.report(
+          ExpectedToken,
+          "expected newline before '}' in a statement block",
+          statement.span(),
+        )
+      }
+      statements.push(statement)
+      self.skip_newlines()
+    }
+  } else if !self.check(RightBrace) {
+    let expression = self.expression()
+    statements.push(ExpressionStatement(expression, expression.span()))
+    if self.check(Newline) {
+      self.report(
+        ExpectedToken,
+        "a single-expression block must close on the same line",
+        expression.span(),
+      )
+      self.skip_newlines()
+    }
   }
   let closing = self.consume(RightBrace, "expected '}' after block")
   BlockStatement(statements, SourceSpan::merge(opening.span, closing.span))
@@ -1451,11 +1473,15 @@ fn Parser::method_declaration(
   self.current_method_name = method_name
   self.current_method_is_constructor = is_constructor
   let opening = self.consume(LeftBrace, "expected '{' before method body")
+  let multiline = self.check(Newline)
   let block = self.block_statement(opening)
   self.current_method_name = saved_method_name
   self.current_method_is_constructor = saved_method_is_constructor
   match block {
-    BlockStatement(body, span) =>
+    BlockStatement(body, span) => {
+      if multiline {
+        body.push(ReturnStatement(None, span))
+      }
       {
         name: method_name,
         parameters,
@@ -1467,6 +1493,7 @@ fn Parser::method_declaration(
         attributes,
         span: SourceSpan::merge(start.span, span),
       }
+    }
     _ => abort("method body must be a block")
   }
 }

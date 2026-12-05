@@ -9,6 +9,11 @@ baseline update.
 The 0.10.0 toolchain migration changes generated trait annotations to rc1's
 `#derive` syntax. Public function signatures and data fields are unchanged.
 
+Version 0.10.3 adds `MapSequenceClass`, `WhereSequenceClass`, `SkipSequenceClass`,
+and `TakeSequenceClass` to `CoreClass` so concrete lazy-view types can be
+represented accurately. Hosts that exhaustively match this public enum must
+handle the new variants. Function signatures remain unchanged.
+
 ## Stability levels
 
 | Level | Promise |

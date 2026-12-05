@@ -9,8 +9,8 @@ class Point {
     _y = _y + dy
   }
 
-  sum { return _x + _y }
-  self { return this }
+  sum { _x + _y }
+  self { this }
 }
 
 var point = Point.new(10, 20)

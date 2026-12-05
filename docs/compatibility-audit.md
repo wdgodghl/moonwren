@@ -30,6 +30,18 @@ points sharing a leading or trailing byte could corrupt a valid string. The
 corrected kernel compares code points and retains complete byte sequences.
 Related checks cover live Map views and their source Map's reachability.
 
+Additional regressions cover the concrete lazy-sequence types, public helper
+constructors, callable objects used as callbacks, and suspension while a custom
+skip count executes an operator. Protocol adapters execute small Wren function
+bodies through the same continuation engine. String error payloads captured by
+`Fiber.try()` are compared directly rather than normalized away. Inline blocks
+are expressions; multiline methods fall through to null. Embedding examples
+and host-module sources use those same Wren grammar rules.
+
+The `core-sequence-helpers`, `method-body-semantics`, and `string-errors`
+fixtures are also embedded as cross-backend MoonBit tests. The fixture-data
+gate compares their inputs and outputs while ignoring MoonBit formatting.
+
 The systematic gate executes identical Wren programs in MoonWren and an
 independent host compiled against the pinned official VM. Results use numeric
 byte lists rather than terminal text, preventing NUL or replacement characters

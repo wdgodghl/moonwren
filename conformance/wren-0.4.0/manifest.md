@@ -10,6 +10,9 @@
 | `string-byte-offsets.wren` | `string-byte-offsets.out` | exact match |
 | `string-unicode-trim.wren` | `string-unicode-trim.out` | exact match; multibyte trim boundaries, original Map keys, structural code-point decoding, and byte-offset splitting |
 | `collection-live-views.wren` | `collection-live-views.out` | exact match; live Map views, helper class identity, and List iteration |
+| `core-sequence-helpers.wren` | `core-sequence-helpers.out` | exact match; concrete types, constructors, callable objects, deferred callback errors, and suspension through custom count operators |
+| `method-body-semantics.wren` | `method-body-semantics.out` | exact match; inline returns, multiline fallthrough, getters, operators, static methods, and suspension |
+| `string-errors.wren` | `string-errors.out` | exact match; captured error payloads and deferred constructor validation |
 | `number-rounding.wren` | `number-rounding.out` | exact match; signed half ties, adjacent binary64 values, signed zero, finite extremes, infinity and NaN |
 | `fiber-callback-suspension.wren` | `fiber-callback-suspension.out` | exact match |
 | `fiber-abort-value.wren` | `fiber-abort-value.out` | exact match; abort payload identity across nested calls |

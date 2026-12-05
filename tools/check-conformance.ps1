@@ -1,4 +1,6 @@
 $ErrorActionPreference = "Stop"
+& node (Join-Path $PSScriptRoot "check-conformance-regressions.mjs")
+if ($LASTEXITCODE -ne 0) { throw "Cross-backend fixture data is out of sync." }
 
 $root = Split-Path -Parent $PSScriptRoot
 $suite = Join-Path $root "conformance/wren-0.4.0"

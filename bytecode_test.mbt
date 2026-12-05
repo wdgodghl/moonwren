@@ -14,7 +14,7 @@ test "bytecode executes variables, assignments, and loops" {
   assert_compiled_number(
     "var total = 0\n" +
     "var n = 1\n" +
-    "while (n <= 6) { total = total + n\n n = n + 1 }\n" +
+    "while (n <= 6) {\n total = total + n\n n = n + 1 \n}\n" +
     "total\n",
     21.0,
   )
@@ -52,7 +52,7 @@ test "bytecode enforces a deterministic instruction budget" {
 ///|
 test "hybrid bytecode executes classes, closures, loops, and fibers" {
   assert_compiled_number(
-    "class Example {\n static answer { return 40 }\n}\n" +
+    "class Example {\n static answer {\n return 40 \n}\n}\n" +
     "var offset = 2\n" +
     "var add = Fn.new { |value| value + offset }\n" +
     "add.call(Example.answer)\n",
@@ -60,7 +60,7 @@ test "hybrid bytecode executes classes, closures, loops, and fibers" {
   )
   assert_compiled_number(
     "var total = 0\n" +
-    "for (number in 1..10) { if (number == 4) break\n total = total + number }\n" +
+    "for (number in 1..10) {\n if (number == 4) break\n total = total + number \n}\n" +
     "total\n",
     6.0,
   )

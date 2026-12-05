@@ -258,7 +258,7 @@ test "foreign classes allocate host handles and expose them to methods" {
     "  construct new(start) {}\n" +
     "  foreign increment(amount)\n" +
     "  foreign value\n" +
-    "  doubled { return this.value * 2 }\n" +
+    "  doubled {\n return this.value * 2 \n}\n" +
     "}\n" +
     "var counter = Counter.new(20)\n" +
     "System.print(counter.increment(1))\n" +

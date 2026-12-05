@@ -61,7 +61,8 @@ fn main {
     #|}
     #|class Host { foreign static audit(value) }
     #|var total = 0
-    #|var process = Fn.new { |input|
+    #|var process = Fn.new {
+    #| |input|
     #|  var token = Token.new(input)
     #|  var temporary = [token.value, {"input": input}, Fn.new { input }]
     #|  total = total + Host.audit(temporary[0])
