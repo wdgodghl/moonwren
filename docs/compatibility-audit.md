@@ -39,9 +39,18 @@ are expressions; multiline methods fall through to null. Embedding examples
 and host-module sources use those same Wren grammar rules.
 
 The `core-sequence-helpers`, `method-body-semantics`, `string-errors`,
-`core-helper-inheritance`, and `class-metaclass-identity`
+`core-helper-inheritance`, `class-metaclass-identity`, `super-core-dispatch`,
+`core-internal-methods`, `class-layout-validation`, `number-text-parsing`,
+and `number-format`
 fixtures are also embedded as cross-backend MoonBit tests. The fixture-data
 gate compares their inputs and outputs while ignoring MoonBit formatting.
+
+Core helper inheritance preserves each lexical field owner. ClassAttributes
+metadata uses the same ordinary instance representation as explicit construction.
+Foreign class declarations can exist without an allocator; allocation remains a
+host-bound operation. Class creation rejects inheritance from foreign classes,
+foreign subclasses of classes with fields, and more than 255 inherited slots.
+Static super starts at Class, rather than at a parent's static methods.
 
 The systematic gate executes identical Wren programs in MoonWren and an
 independent host compiled against the pinned official VM. Results use numeric
@@ -80,7 +89,8 @@ Linux host built from the pinned VM. The host uses the upstream supported
 pattern being mistaken for a boxed non-number; it changes the representation,
 not the Wren library source. Binary64 values are normalized to an exponent
 and two exact integer chunks before comparison, so decimal display precision
-cannot hide a rounding error.
+cannot hide a rounding error. The same gate separately compares the displayed
+number, including subnormals, decimal ties and scientific exponent spelling.
 
 Windows C libraries can disagree with Linux `strtod` about subnormal rounding
 and ERANGE. The full numeric reference gate therefore runs in Linux CI and

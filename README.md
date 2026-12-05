@@ -8,7 +8,7 @@ MoonWren is a Wren 0.4.0-compatible scripting language implementation written in
 MoonBit. It is designed as an embeddable interpreter with a small public API, a
 standalone command-line runner, and behavior-focused compatibility tests.
 
-The compatibility contract is deliberately narrow: run Wren 0.4.0 source with
+The compatibility target is to run Wren 0.4.0 source with
 the documented language and core-library behavior, or embed that runtime in a
 MoonBit host through explicit loaders, foreign bindings, limits, and handles.
 MoonWren is not a drop-in replacement for Wren's C ABI, `wren_cli` operating-

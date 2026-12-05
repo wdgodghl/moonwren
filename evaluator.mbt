@@ -30,6 +30,7 @@ priv struct Closure {
 priv struct ClassDefinition {
   name : String
   builtin_core : CoreClass?
+  field_count : Int32
   superclass : Int32?
   inherits_sequence : Bool
   methods : Array[MethodDecl]
@@ -621,6 +622,9 @@ fn bind_core_globals(environment : Environment) -> Unit {
   ignore(environment.bind("Object", Value::core_class(ObjectClass)))
   ignore(environment.bind("Bool", Value::core_class(BoolClass)))
   ignore(environment.bind("Class", Value::core_class(ClassClass)))
+  ignore(
+    environment.bind("ClassAttributes", Value::core_class(ClassAttributesClass)),
+  )
   ignore(environment.bind("Fiber", Value::core_class(FiberClass)))
   ignore(environment.bind("Fn", Value::core_class(FnClass)))
   ignore(environment.bind("List", Value::core_class(ListClass)))
@@ -687,8 +691,11 @@ fn ensure_core_helper_class(
   context.classes.push({
     name,
     builtin_core: Some(class_value),
+    field_count: class_own_field_count(methods),
     superclass: None,
-    inherits_sequence: class_value != MapEntryClass,
+    inherits_sequence: class_value != MapEntryClass &&
+    class_value != ClassAttributesClass &&
+    class_value != SystemClass,
     methods,
     is_foreign: false,
     foreign_binding: None,
@@ -1488,7 +1495,11 @@ fn core_class_for_value(value : Value, context : RuntimeContext) -> Value {
     FiberValue(_) => Value::core_class(FiberClass)
     InstanceValue(identifier) =>
       if identifier >= 0 && identifier < context.instances.length() {
-        Value::class_value(context.instances[identifier].class_identifier)
+        let class_identifier = context.instances[identifier].class_identifier
+        match context.classes[class_identifier].builtin_core {
+          Some(class_value) => Value::core_class(class_value)
+          None => Value::class_value(class_identifier)
+        }
       } else {
         Value::core_class(ObjectClass)
       }
@@ -1497,7 +1508,7 @@ fn core_class_for_value(value : Value, context : RuntimeContext) -> Value {
     | MetaClassValue(_)
     | CoreClassValue(_)
     | SystemValue => Value::core_class(ClassClass)
-    ClassAttributesValue(_, _) => Value::core_class(ObjectClass)
+    ClassAttributesValue(_, _) => Value::core_class(ClassAttributesClass)
     MapEntryValue(_) => Value::core_class(MapEntryClass)
     IteratorValue(_) => Value::core_class(ObjectClass)
     SuperValue(_, instance_identifier, _, _) =>
@@ -1559,7 +1570,7 @@ fn value_is_core_class(
     | MetaClassValue(_)
     | CoreClassValue(_)
     | SystemValue => target == ClassClass
-    ClassAttributesValue(_, _) => false
+    ClassAttributesValue(_, _) => target == ClassAttributesClass
     MapEntryValue(_) => target == MapEntryClass
     InstanceValue(identifier) => {
       if identifier < 0 || identifier >= context.instances.length() {
@@ -1594,6 +1605,10 @@ fn evaluate_is_type(
   context : RuntimeContext,
 ) -> EvaluationResult {
   match type_value {
+    SystemValue =>
+      EvaluationSucceeded(
+        Value::bool(value_is_core_class(value, SystemClass, context)),
+      )
     CoreClassValue(target) =>
       EvaluationSucceeded(
         Value::bool(value_is_core_class(value, target, context)),
@@ -1882,7 +1897,36 @@ fn build_class_attributes(
   if self_identifier < 0 && methods_identifier < 0 {
     Value::null()
   } else {
-    ClassAttributesValue(self_identifier, methods_identifier)
+    let class_identifier = ensure_core_helper_class(
+      ClassAttributesClass,
+      context,
+    ).unwrap()
+    let instance = context.new_instance(class_identifier, None)
+    ignore(
+      context.set_instance_field(
+        instance,
+        class_identifier,
+        "_attributes",
+        if self_identifier < 0 {
+          Value::null()
+        } else {
+          Value::map(self_identifier)
+        },
+      ),
+    )
+    ignore(
+      context.set_instance_field(
+        instance,
+        class_identifier,
+        "_methods",
+        if methods_identifier < 0 {
+          Value::null()
+        } else {
+          Value::map(methods_identifier)
+        },
+      ),
+    )
+    Value::instance(instance)
   }
 }
 
@@ -2381,12 +2425,7 @@ fn invoke_static_method(
   ignore(
     environment.bind("$class", Value::class_value(resolved.owner_identifier)),
   )
-  ignore(
-    environment.bind(
-      "$super",
-      SuperClassValue(owner.superclass.unwrap_or(-1), receiver_class),
-    ),
-  )
+  ignore(environment.bind("$super", SuperClassValue(-1, receiver_class)))
   for index = 0; index < declaration.parameters.length(); index = index + 1 {
     ignore(environment.bind(declaration.parameters[index], arguments[index]))
   }
@@ -3763,8 +3802,9 @@ fn invoke_string_bytes_method(
         Value::number(string_index_of(bytes, needle, start).to_double()),
       )
     }
-    "trim" | "trimStart" | "trimEnd" => {
-      if arguments.length() > 1 {
+    "trim" | "trimStart" | "trimEnd" | "trim_" => {
+      if (name == "trim_" && arguments.length() != 3) ||
+        (name != "trim_" && arguments.length() > 1) {
         return evaluation_error(
           InvalidArity,
           "String.\{name} expects zero or one argument, received \{arguments.length()}",
@@ -3787,12 +3827,14 @@ fn invoke_string_bytes_method(
             }
             characters
           }
-          None => return invalid_string_argument(name, 1, arguments[0], span)
+          None => return invalid_string_argument("trim", 1, arguments[0], span)
         }
       }
       let mut start = 0
       let mut end = bytes.length()
-      if name == "trim" || name == "trimStart" {
+      if name == "trim" ||
+        name == "trimStart" ||
+        (name == "trim_" && arguments[1].is_truthy()) {
         while start < end &&
               code_point_is_in(wren_code_point_at(bytes, start), characters) {
           start = start + 1
@@ -3801,7 +3843,9 @@ fn invoke_string_bytes_method(
           }
         }
       }
-      if name == "trim" || name == "trimEnd" {
+      if name == "trim" ||
+        name == "trimEnd" ||
+        (name == "trim_" && arguments[2].is_truthy()) {
         let mut last = end - 1
         while last >= start {
           let code_point = wren_code_point_at(bytes, last)
@@ -5344,12 +5388,7 @@ fn method_call_closure(
           Value::class_value(resolved.owner_identifier),
         ),
       )
-      ignore(
-        environment.bind(
-          "$super",
-          SuperClassValue(owner.superclass.unwrap_or(-1), receiver_class),
-        ),
-      )
+      ignore(environment.bind("$super", SuperClassValue(-1, receiver_class)))
     }
     _ => return None
   }
@@ -6238,6 +6277,15 @@ fn prepare_evaluated_method_call(
     }
   }
   match receiver {
+    ListValue(_) if (name == "quicksort_" || name == "partition_") &&
+      arguments.length() == 3 =>
+      return start_fiber_expression_call(
+        core_list_sort_helper(receiver, name, context),
+        arguments,
+        None,
+        span,
+        context,
+      )
     ListValue(identifier) if name == "sort" && arguments.is_empty() => {
       let items = context.lists[identifier].items
       return sort_fiber_list(
@@ -6249,11 +6297,17 @@ fn prepare_evaluated_method_call(
         context,
       )
     }
-    SystemValue if (name == "print" || name == "write") &&
+    SystemValue if (
+        name == "print" || name == "write" || name == "writeObject_"
+      ) &&
       arguments[:] is [object] =>
       return finish_fiber_print(
         prepare_fiber_display(object, span, context, []),
-        object,
+        if name == "writeObject_" {
+          Value::null()
+        } else {
+          object
+        },
         name == "print",
         span,
         context,
@@ -9083,16 +9137,33 @@ fn invoke_list_method(
     return evaluation_error(InvalidOperand, "list is not available", span)
   }
   let items = context.lists[identifier].items
+  if name == "quicksort_" || name == "partition_" {
+    if arguments.length() != 3 {
+      return invalid_collection_arity("List", name, 3, arguments.length(), span)
+    }
+    return invoke_function(
+      core_list_sort_helper(Value::list(identifier), name, context),
+      arguments,
+      span,
+      context,
+    )
+  }
   if name == "iterate" || name == "iteratorValue" {
     return indexed_iterator("List", items, name, arguments, span)
   }
   match name {
-    "add" =>
+    "add" | "addCore_" =>
       if arguments.length() != 1 {
         invalid_collection_arity("List", name, 1, arguments.length(), span)
       } else {
         items.push(arguments[0])
-        EvaluationSucceeded(arguments[0])
+        EvaluationSucceeded(
+          if name == "addCore_" {
+            Value::list(identifier)
+          } else {
+            arguments[0]
+          },
+        )
       }
     "addAll" =>
       if arguments.length() != 1 {
@@ -9310,6 +9381,16 @@ fn invoke_map_method(
     return evaluation_error(InvalidOperand, "map is not available", span)
   }
   let entries = context.maps[identifier].entries
+  if name == "addCore_" {
+    if arguments.length() != 2 {
+      return invalid_collection_arity("Map", name, 2, arguments.length(), span)
+    }
+    if !is_valid_map_key(arguments[0]) {
+      return evaluation_error(InvalidOperand, "Key must be a value type.", span)
+    }
+    ignore(context.set_map_entry(identifier, arguments[0], arguments[1]))
+    return EvaluationSucceeded(Value::map(identifier))
+  }
   if name == "keyIteratorValue_" || name == "valueIteratorValue_" {
     let values = entries.map(fn(entry) {
       if name == "keyIteratorValue_" {
@@ -9679,6 +9760,10 @@ fn invoke_core_class_method(
       } else {
         EvaluationSucceeded(context.new_map_entry(arguments[0], arguments[1]))
       }
+    (ClassAttributesClass, "new") => {
+      let identifier = ensure_core_helper_class(ClassAttributesClass, context).unwrap()
+      construct_instance(identifier, name, arguments, span, context)
+    }
     (NumClass, "fromString") =>
       if arguments.length() != 1 {
         invalid_collection_arity("Num", name, 1, arguments.length(), span)
@@ -9904,7 +9989,23 @@ fn invoke_method(
   }
   match receiver {
     SystemValue =>
-      if name == "print" || name == "write" {
+      if name == "writeString_" {
+        if arguments.length() != 1 {
+          invalid_collection_arity("System", name, 1, arguments.length(), span)
+        } else if string_bytes_of(arguments[0]) is Some(bytes) {
+          if context.write_output(string_display_from_bytes(bytes), false) {
+            EvaluationSucceeded(arguments[0])
+          } else {
+            evaluation_error(
+              ExecutionLimit,
+              "captured output limit exceeded",
+              span,
+            )
+          }
+        } else {
+          evaluation_error(InvalidOperand, "Argument must be a string.", span)
+        }
+      } else if name == "print" || name == "write" || name == "writeObject_" {
         if arguments.length() == 0 {
           if name == "write" {
             evaluation_error(
@@ -9927,7 +10028,13 @@ fn invoke_method(
               runtime_value_to_text(value, context, 0),
               name == "print",
             ) {
-            EvaluationSucceeded(value)
+            EvaluationSucceeded(
+              if name == "writeObject_" {
+                Value::null()
+              } else {
+                value
+              },
+            )
           } else {
             evaluation_error(
               ExecutionLimit,
@@ -10074,7 +10181,7 @@ fn invoke_method(
         None =>
           evaluation_error(
             UndefinedMethod,
-            "superclass does not implement static method '\{name}' with \{arguments.length()} arguments",
+            "Class does not implement '\{name}(\{Array::make(arguments.length(), "_").join(",")})'.",
             span,
           )
       }
@@ -10271,6 +10378,51 @@ fn read_number_property(
 }
 
 ///|
+fn read_class_metadata(
+  identifier : Int32,
+  name : String,
+  owner : String,
+  span : SourceSpan,
+  context : RuntimeContext,
+) -> EvaluationResult {
+  let definition = context.classes[identifier]
+  let value = match name {
+    "name" | "toString" => Value::string(definition.name)
+    "attributes" => definition.attributes
+    "type" =>
+      match definition.builtin_core {
+        Some(class_value) =>
+          Value::meta_class(class_value.name() + " metaclass")
+        None => UserMetaClassValue(identifier)
+      }
+    "supertype" =>
+      match definition.superclass {
+        Some(parent) =>
+          match context.classes[parent].builtin_core {
+            Some(SystemClass) => Value::system()
+            Some(class_value) => Value::core_class(class_value)
+            None => Value::class_value(parent)
+          }
+        None =>
+          Value::core_class(
+            if definition.inherits_sequence {
+              SequenceClass
+            } else {
+              ObjectClass
+            },
+          )
+      }
+    _ =>
+      return evaluation_error(
+        UndefinedMethod,
+        "\{owner} does not implement '\{name}'.",
+        span,
+      )
+  }
+  EvaluationSucceeded(value)
+}
+
+///|
 fn read_property(
   receiver : Value,
   name : String,
@@ -10300,7 +10452,12 @@ fn read_property(
               Value::string("instance of \{class_definition.name}"),
             )
           } else if name == "type" {
-            EvaluationSucceeded(Value::class_value(class_identifier))
+            EvaluationSucceeded(
+              match class_definition.builtin_core {
+                Some(class_value) => Value::core_class(class_value)
+                None => Value::class_value(class_identifier)
+              },
+            )
           } else if class_definition.inherits_sequence {
             read_sequence_property(receiver, name, span, context)
           } else {
@@ -10382,6 +10539,7 @@ fn read_property(
               Some(superclass) =>
                 EvaluationSucceeded(
                   match context.classes[superclass].builtin_core {
+                    Some(SystemClass) => Value::system()
                     Some(class_value) => Value::core_class(class_value)
                     None => Value::class_value(superclass)
                   },
@@ -10477,17 +10635,7 @@ fn read_property(
         Some(resolved) =>
           invoke_static_method(receiver_class, resolved, [], span, context)
         None =>
-          if superclass < 0 && (name == "name" || name == "toString") {
-            EvaluationSucceeded(
-              Value::string(context.classes[receiver_class].name),
-            )
-          } else {
-            evaluation_error(
-              UndefinedMethod,
-              "superclass does not implement static getter '\{name}'",
-              span,
-            )
-          }
+          read_class_metadata(receiver_class, name, "Class", span, context)
       }
     FunctionValue(identifier) =>
       if name == "arity" {
@@ -11655,6 +11803,13 @@ fn execute_prepared_statement_in(
                   )
                 CoreClassValue(SequenceClass) => (None, true)
                 CoreClassValue(ObjectClass) => (None, false)
+                SystemValue =>
+                  (
+                    Some(
+                      ensure_core_helper_class(SystemClass, context).unwrap(),
+                    ),
+                    false,
+                  )
                 CoreClassValue(class_value) =>
                   match ensure_core_helper_class(class_value, context) {
                     Some(identifier) =>
@@ -11684,20 +11839,30 @@ fn execute_prepared_statement_in(
               }
           }
       }
-      let foreign_binding = if is_foreign {
-        match
-          find_foreign_class_binding(context, context.current_source, name) {
-          Some(binding) => Some(binding)
-          None =>
+      let own_fields = class_own_field_count(methods)
+      let inherited_fields = match superclass {
+        Some(parent) => {
+          let definition = context.classes[parent]
+          let message = if definition.is_foreign {
+            "Class '\{name}' cannot inherit from foreign class '\{definition.name}'."
+          } else if is_foreign && definition.field_count > 0 {
+            "Foreign class '\{name}' may not inherit from a class with fields."
+          } else if own_fields + definition.field_count > 255 {
+            "Class '\{name}' may not have more than 255 fields, including inherited ones."
+          } else {
+            ""
+          }
+          if message != "" {
             return StatementFailed(
-              Diagnostic::new(
-                Runtime,
-                ForeignClassBindingMissing,
-                "no foreign class binding for \{context.current_source}:\{name}",
-                span,
-              ),
+              Diagnostic::new(Runtime, InvalidSuperclass, message, span),
             )
+          }
+          definition.field_count
         }
+        None => 0
+      }
+      let foreign_binding = if is_foreign {
+        find_foreign_class_binding(context, context.current_source, name)
       } else {
         None
       }
@@ -11728,13 +11893,14 @@ fn execute_prepared_statement_in(
           }
         }
       }
-      let identifier = context.classes.length()
       let attributes = build_class_attributes(
         class_attributes, methods, context,
       )
+      let identifier = context.classes.length()
       context.classes.push({
         name,
         builtin_core: None,
+        field_count: own_fields + inherited_fields,
         superclass,
         inherits_sequence,
         methods,
@@ -12280,6 +12446,7 @@ fn collect_runtime_garbage(
       context.classes[identifier] = {
         name: "<collected>",
         builtin_core: None,
+        field_count: 0,
         superclass: None,
         inherits_sequence: false,
         methods: [],

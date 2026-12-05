@@ -48,6 +48,52 @@ fn expect_numeric_bits(source : String, expected : UInt64) -> Unit raise {
 }
 
 ///|
+test "numeric text preserves hexadecimal rounding signed zero and subnormals" {
+  for
+    (text, bits) in [
+      ("0x1.00000000000008p0", 0x3ff0000000000000UL),
+      ("0x1.00000000000018p0", 0x3ff0000000000002UL),
+      ("0x1.fffffffffffffp1023", 0x7fefffffffffffffUL),
+      ("0x1p-1074", 1UL),
+      ("-0x1p-1074", 0x8000000000000001UL),
+      ("-0e99999", 0x8000000000000000UL),
+      ("0x0p99999", 0UL),
+      ("+inf", 0x7ff0000000000000UL),
+    ] {
+    expect_numeric_bits("Num.fromString(\"\{text}\")", bits)
+  }
+  expect_numeric_bits("0x7fffffffffffffff", 0x43e0000000000000UL)
+  expect_numeric_bits("0x20000000000001", 0x4340000000000000UL)
+}
+
+///|
+test "numeric text accepts NaN and raw byte strings through the host API" {
+  let vm = @moonwren.Vm::new(
+    @moonwren.VmLimits::standard(100000),
+    fn(_, name) { @moonwren.ModuleLoadFailed(name) },
+    [],
+    [],
+  )
+  match
+    vm.interpret(
+      "main", "var parse = Fn.new { |text| Num.fromString(text) }\nSystem.print(Num.fromString(\"-NaN(payload)\").isNan)\n",
+    ) {
+    @moonwren.ProgramCompleted(_, output) => assert_eq(output, ["true"])
+    @moonwren.ProgramFailed(issues, _) => fail(issues[0].message)
+  }
+  let handle = match vm.capture("main", "parse") {
+    @moonwren.VmHandleCreated(handle) => handle
+    @moonwren.VmHandleFailed(issue) => fail(issue.message)
+  }
+  match vm.call(handle, [@moonwren.RawStringValue([48, 120, 49, 48])]) {
+    @moonwren.ProgramCompleted(value, _) =>
+      assert_eq(value, @moonwren.Value::number(16.0))
+    @moonwren.ProgramFailed(issues, _) => fail(issues[0].message)
+  }
+  vm.close()
+}
+
+///|
 fn rounding_decimal_cases() -> Array[(String, UInt64)] {
   [
     ("0.49999999999999994", 0x3fdf_ffff_ffff_ffffUL),

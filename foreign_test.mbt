@@ -387,7 +387,7 @@ test "foreign class binding and allocation failures are structured" {
   match
     @moonwren.run_with_foreign_bindings(
       "main",
-      source,
+      source + "Resource.open()\n",
       100000,
       no_foreign_modules,
       [],

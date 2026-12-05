@@ -388,7 +388,178 @@ test "Wren 0.4.0 frozen super-core-dispatch output" {
     #|}
     #|System.print(Fiber.new { Root.new().kind.name }.try())
     #|System.print(Fiber.new { Root.label }.try())
+    #|class Suspending is Sequence {
+    #|  construct new() {}
+    #|  iterate(cursor) {
+    #|    Fiber.yield("iterate")
+    #|    return cursor ? null : 1
+    #|  }
+    #|  iteratorValue(cursor) {
+    #|    Fiber.yield("value")
+    #|    return 42
+    #|  }
+    #|  count { super.count }
+    #|  isEmpty { super.isEmpty }
+    #|  toList { super.toList }
+    #|  each(callback) { super.each(callback) }
+    #|}
+    #|var worker = Fiber.new {
+    #|  var sequence = Suspending.new()
+    #|  System.print(sequence.count)
+    #|  System.print(sequence.isEmpty)
+    #|  System.print(sequence.toList)
+    #|  sequence.each { |n| Fiber.yield(n) }
+    #|  return "done"
+    #|}
+    #|while (!worker.isDone) System.print(worker.call())
   expect_compatibility_regression(source, [
-    "instance of Child", "Child", "false", "[84]", "Root", "Root",
+    "instance of Child", "Child", "false", "[84]", "Root", "Root", "iterate", "value",
+    "iterate", "1", "iterate", "false", "iterate", "value", "iterate", "[42]", "iterate",
+    "value", "42", "iterate", "done",
+  ])
+}
+
+///|
+test "Wren 0.4.0 frozen core-internal-methods output" {
+  let source =
+    #|var attributes = ClassAttributes.new(42, "methods")
+    #|System.print(attributes.type == ClassAttributes)
+    #|System.print(attributes is ClassAttributes)
+    #|System.print(attributes.self)
+    #|System.print(attributes.methods)
+    #|System.print(attributes)
+    #|class Details is ClassAttributes {
+    #|  construct new(a, b) { super(a, b) }
+    #|}
+    #|System.print(Details.new("a", "b"))
+    #|#!tag
+    #|class Tagged {}
+    #|System.print(Tagged.attributes.type == ClassAttributes)
+    #|System.print(Tagged.attributes is ClassAttributes)
+    #|System.print(Tagged.attributes.self[null]["tag"])
+    #|class Console is System {
+    #|  construct new() {}
+    #|  static parent { super.supertype }
+    #|}
+    #|System.print(Console.supertype == System)
+    #|System.print(Console.new() is System)
+    #|System.print(Console.parent == System)
+    #|var list = []
+    #|System.print(list.addCore_(42) == list)
+    #|System.print(list)
+    #|var map = {}
+    #|System.print(map.addCore_("answer", 42) == map)
+    #|System.print(map["answer"])
+    #|System.writeString_("direct")
+    #|System.print(System.writeObject_(42))
+    #|System.print(" xxx ".trim_(" x", false, false).bytes.toList)
+    #|System.print(" xxx ".trim_(" x", true, false).bytes.toList)
+    #|System.print(" xxx ".trim_(" x", false, true).bytes.toList)
+    #|var values = [5, 2, 4, 1, 3]
+    #|System.print(values.partition_(0, 4, Fn.new { |a, b| a < b }))
+    #|System.print(values)
+    #|System.print(values.quicksort_(0, 4, Fn.new { |a, b| a < b }))
+    #|System.print(values)
+    #|class Compare {
+    #|  construct new() {}
+    #|  call(a, b) { a > b }
+    #|}
+    #|values.quicksort_(0, 4, Compare.new())
+    #|System.print(values)
+    #|var worker = Fiber.new {
+    #|  values.quicksort_(0, 4, Fn.new { |a, b|
+    #|    Fiber.yield("compare")
+    #|    return a < b
+    #|  })
+    #|  return values
+    #|}
+    #|while (!worker.isDone) System.print(worker.call())
+  expect_compatibility_regression(source, [
+    "true", "true", "42", "methods", "attributes:42 methods:methods", "attributes:a methods:b",
+    "true", "true", "[null]", "true", "true", "true", "true", "[42]", "true", "42",
+    "direct42null", "[32, 120, 120, 120, 32]", "[]", "[]", "2", "[2, 1, 3, 5, 4]",
+    "null", "[1, 2, 3, 4, 5]", "[5, 4, 3, 2, 1]", "compare", "compare", "compare",
+    "compare", "compare", "compare", "compare", "compare", "compare", "compare",
+    "[1, 2, 3, 4, 5]",
+  ])
+}
+
+///|
+test "Wren 0.4.0 frozen class-layout-validation output" {
+  let source =
+    #|foreign class Resource {}
+    #|System.print(Resource.name)
+    #|System.print(Fiber.new {
+    #|  class Child is Resource {}
+    #|}.try())
+    #|System.print(Fiber.new {
+    #|  foreign class Child is MapEntry {}
+    #|}.try())
+    #|class Fields {
+    #|  stored { _stored }
+    #|}
+    #|System.print(Fiber.new {
+    #|  foreign class Child is Fields {}
+    #|}.try())
+    #|foreign class Stateless is Object {}
+    #|System.print(Stateless.supertype == Object)
+    #|class Parent {
+    #|  static value { 42 }
+    #|  static method() { 42 }
+    #|}
+    #|class Child is Parent {
+    #|  static value { super.value }
+    #|  static method() { super.method() }
+    #|  static kind { super.type }
+    #|}
+    #|System.print(Fiber.new { Child.value }.try())
+    #|System.print(Fiber.new { Child.method() }.try())
+    #|System.print(Child.kind == Child.type)
+  expect_compatibility_regression(source, [
+    "Resource", "Class 'Child' cannot inherit from foreign class 'Resource'.", "Foreign class 'Child' may not inherit from a class with fields.",
+    "Foreign class 'Child' may not inherit from a class with fields.", "true", "Class does not implement 'value'.",
+    "Class does not implement 'method()'.", "true",
+  ])
+}
+
+///|
+test "Wren 0.4.0 frozen number-text-parsing output" {
+  let source =
+    #|for (text in ["", " ", "\t\r\n\v\f", "-0", "+0", "0x10", "-0X1.8P+2",
+    #|              "0x.8", "0x1.", "0x", ".5", "1.", " 1 ", "\u00a01", "1\u00a0",
+    #|              "1\0", "0e99999", "1e99999", "1e-99999", "1e999x", "1e-999x",
+    #|              "0x0p99999", "0x1p-1074", "0x1p-1075", "inf", "+INFINITY", "-inf",
+    #|              "infinit", "infinite", "1e+", "0x1p+"]) {
+    #|  System.print(Fiber.new { Num.fromString(text) }.try())
+    #|}
+    #|System.print(1 / Num.fromString("-0"))
+    #|System.print(Fiber.new { Num.fromString(42) }.try())
+    #|System.print(0x)
+    #|System.print(0x7fffffffffffffff)
+  expect_compatibility_regression(source, [
+    "null", "0", "0", "-0", "0", "16", "-6", "0.5", "1", "null", "0.5", "1", "1",
+    "null", "null", "null", "0", "Number literal is too large.", "Number literal is too large.",
+    "Number literal is too large.", "Number literal is too large.", "0", "4.9406564584125e-324",
+    "Number literal is too large.", "infinity", "infinity", "-infinity", "null",
+    "null", "null", "null", "-infinity", "Argument must be a string.", "0", "9.2233720368548e+18",
+  ])
+}
+
+///|
+test "Wren 0.4.0 frozen number-format output" {
+  let source =
+    #|for (number in [0, -0, 0.00001, 0.0000001, 0.0001, 1.25, -12.5,
+    #|                123456789012345, 123456789012355, -123456789012345,
+    #|                999999999999995, 1e23, 1e-30, 1.7976931348623157e308,
+    #|                2.2250738585072014e-308, Num.fromString("0x1p-1074"),
+    #|                Num.fromString("0x1p-1073"), Num.fromString("0x1.0000000000001p-1022"),
+    #|                Num.infinity, -Num.infinity, 0 / 0]) {
+    #|  System.print(number)
+    #|}
+  expect_compatibility_regression(source, [
+    "0", "-0", "1e-05", "1e-07", "0.0001", "1.25", "-12.5", "1.2345678901234e+14",
+    "1.2345678901236e+14", "-1.2345678901234e+14", "1e+15", "1e+23", "1e-30", "1.7976931348623e+308",
+    "2.2250738585072e-308", "4.9406564584125e-324", "9.8813129168249e-324", "2.2250738585072e-308",
+    "infinity", "-infinity", "nan",
   ])
 }

@@ -16,13 +16,19 @@
 - match capturable String errors and validate inline blocks strictly; multiline
   methods return null unless they return explicitly;
 - use legal Wren block syntax in embedding examples and built-in host modules;
-- add the four concrete lazy-sequence variants to the public CoreClass enum;
+- add concrete lazy-sequence, ClassAttributes and System variants to CoreClass;
 - support inheritance from all script-defined core helper classes and Object,
   preserve distinct user metaclasses, and retain their definitions during GC;
 - add UserMetaClassValue to the public Value enum;
 - parse hexadecimal floating-point text, infinities, NaN and ASCII whitespace,
   preserve signed zero, and diagnose numeric range failures before suffixes;
 - match signed 64-bit hexadecimal source literals and reject numeric separators;
+- format numbers from their exact binary64 values, including subnormals,
+  decimal ties to even, and two-digit scientific exponents;
+- implement ClassAttributes construction, metadata identity and inheritance,
+  System subclassing, core internal methods, and suspended sorting helpers;
+- validate foreign superclasses and inherited field limits, allow unallocated
+  foreign declarations, and resolve static super against Class;
 - compare systematic Unicode and arbitrary-byte cases against the pinned VM,
   report allocator-dependent upstream results separately, and gate native,
   browser, SDK archive, and installed-package regressions.

@@ -10,6 +10,40 @@ fn expect_program_value(
 }
 
 ///|
+test "class field limits count inherited slots and preserve lexical owners" {
+  let mut source = "class Base {\n  construct new() {}\n"
+  for index = 0; index < 127; index = index + 1 {
+    source = source + "  field\{index} { _field\{index} }\n"
+  }
+  source = source + "}\nclass Child is Base {\n  construct new() { super() }\n"
+  for index = 0; index < 128; index = index + 1 {
+    source = source + "  local\{index} { _field\{index} }\n"
+  }
+  source = source + "}\nChild.new().local127\n"
+  expect_program_value(source, @moonwren.Value::null())
+  let overflow = source + "class Overflow is Child { extra { _extra } }\n"
+  match @moonwren.run(overflow) {
+    @moonwren.ProgramCompleted(_, _) =>
+      fail("256 inherited field slots must fail")
+    @moonwren.ProgramFailed(issues, _) =>
+      assert_eq(
+        issues[0].message,
+        "Class 'Overflow' may not have more than 255 fields, including inherited ones.",
+      )
+  }
+  let mut own = "class TooMany {\n"
+  for index = 0; index < 256; index = index + 1 {
+    own = own + "  field\{index} { _field\{index} }\n"
+  }
+  match @moonwren.run(own + "}\n") {
+    @moonwren.ProgramCompleted(_, _) =>
+      fail("256 own field slots must fail during resolution")
+    @moonwren.ProgramFailed(issues, _) =>
+      assert_eq(issues[0].message, "A class can only have 255 fields.")
+  }
+}
+
+///|
 test "program execution supports variables and assignment" {
   expect_program_value(
     "var answer = 20\nanswer = answer + 22\nanswer\n",

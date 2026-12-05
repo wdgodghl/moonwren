@@ -45,7 +45,7 @@ var describe = Fn.new { |value|
   if (!(value is Num)) return value.toString
   if (value.isNan) return "nan"
   if (value.isInfinity) return value.toString
-  if (value == 0) return (1 / value).toString
+  if (value == 0) return "%(1 / value)|%(value)"
   var sign = value < 0
   var n = value.abs
   var exponent = 0
@@ -59,7 +59,7 @@ var describe = Fn.new { |value|
   }
   var high = (n * 67108864).floor
   var low = ((n * 67108864 - high) * 67108864).floor
-  return "%(sign):%(exponent):%(high):%(low)"
+  return "%(sign):%(exponent):%(high):%(low)|%(value)"
 }
 `;
 function quote(s) {

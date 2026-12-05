@@ -1,6 +1,23 @@
 ///|
 fn core_helper_class_source(class_value : CoreClass) -> String? {
   let source = match class_value {
+    SystemClass =>
+      (
+        #|class System {
+        #|}
+      )
+    ClassAttributesClass =>
+      (
+        #|class ClassAttributes {
+        #|  construct new(attributes, methods) {
+        #|    _attributes = attributes
+        #|    _methods = methods
+        #|  }
+        #|  self { _attributes }
+        #|  methods { _methods }
+        #|  toString { "attributes:%(_attributes) methods:%(_methods)" }
+        #|}
+      )
     MapSequenceClass =>
       (
         #|class MapSequence is Sequence {
@@ -113,4 +130,52 @@ fn core_helper_class_source(class_value : CoreClass) -> String? {
     _ => return None
   }
   Some(source)
+}
+
+///|
+fn core_list_sort_helper(
+  receiver : Value,
+  name : String,
+  context : RuntimeContext,
+) -> Int32 {
+  let source = if name == "partition_" {
+    (
+      #|Fn.new { |low, high, callback|
+      #|  var pivot = items[high]
+      #|  var boundary = low - 1
+      #|  for (cursor in low..(high - 1)) {
+      #|    if (callback.call(items[cursor], pivot)) {
+      #|      boundary = boundary + 1
+      #|      var saved = items[boundary]
+      #|      items[boundary] = items[cursor]
+      #|      items[cursor] = saved
+      #|    }
+      #|  }
+      #|  var saved = items[boundary + 1]
+      #|  items[boundary + 1] = items[high]
+      #|  items[high] = saved
+      #|  return boundary + 1
+      #|}
+    )
+  } else {
+    (
+      #|Fn.new { |low, high, callback|
+      #|  var pending = [[low, high]]
+      #|  while (!pending.isEmpty) {
+      #|    var range = pending.removeAt(-1)
+      #|    low = range[0]
+      #|    high = range[1]
+      #|    if (low < high) {
+      #|      var pivot = items.partition_(low, high, callback)
+      #|      pending.add([pivot + 1, high])
+      #|      pending.add([low, pivot - 1])
+      #|    }
+      #|  }
+      #|}
+    )
+  }
+  let environment = Environment::new()
+  bind_core_globals(environment)
+  ignore(environment.bind("items", receiver))
+  core_protocol_closure(source, environment, context)
 }

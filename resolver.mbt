@@ -31,7 +31,7 @@ fn Resolver::new(statements : Array[Stmt]) -> Resolver {
     "System", "Object", "Bool", "Class", "Fiber", "Fn", "List", "Map", "MapEntry",
     "MapKeySequence", "MapValueSequence", "Null", "Num", "Range", "Sequence", "String",
     "StringByteSequence", "StringCodePointSequence", "MapSequence", "WhereSequence",
-    "SkipSequence", "TakeSequence",
+    "SkipSequence", "TakeSequence", "ClassAttributes",
   ]
   for statement in statements {
     match statement {
@@ -489,6 +489,9 @@ fn Resolver::resolve_statement(self : Resolver, statement : Stmt) -> Unit {
         self.define_name(binding.local_name, span)
       }
     ClassStatement(name, superclass, methods, _, is_foreign, span) => {
+      if class_own_field_count(methods) > 255 {
+        self.report(InvalidOperand, "A class can only have 255 fields.", span)
+      }
       match superclass {
         Some(expression) => self.resolve_expression(expression)
         None => ()

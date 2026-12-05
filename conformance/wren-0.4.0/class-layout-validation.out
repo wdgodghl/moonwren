@@ -1,0 +1,8 @@
+Resource
+Class 'Child' cannot inherit from foreign class 'Resource'.
+Foreign class 'Child' may not inherit from a class with fields.
+Foreign class 'Child' may not inherit from a class with fields.
+true
+Class does not implement 'value'.
+Class does not implement 'method()'.
+true

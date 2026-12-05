@@ -25,3 +25,27 @@ class Root {
 }
 System.print(Fiber.new { Root.new().kind.name }.try())
 System.print(Fiber.new { Root.label }.try())
+class Suspending is Sequence {
+  construct new() {}
+  iterate(cursor) {
+    Fiber.yield("iterate")
+    return cursor ? null : 1
+  }
+  iteratorValue(cursor) {
+    Fiber.yield("value")
+    return 42
+  }
+  count { super.count }
+  isEmpty { super.isEmpty }
+  toList { super.toList }
+  each(callback) { super.each(callback) }
+}
+var worker = Fiber.new {
+  var sequence = Suspending.new()
+  System.print(sequence.count)
+  System.print(sequence.isEmpty)
+  System.print(sequence.toList)
+  sequence.each { |n| Fiber.yield(n) }
+  return "done"
+}
+while (!worker.isDone) System.print(worker.call())

@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const fixtures = ["string-errors", "core-sequence-helpers", "method-body-semantics", "core-helper-inheritance", "class-metaclass-identity", "super-core-dispatch"];
+const fixtures = ["string-errors", "core-sequence-helpers", "method-body-semantics", "core-helper-inheritance", "class-metaclass-identity", "super-core-dispatch", "core-internal-methods", "class-layout-validation", "number-text-parsing", "number-format"];
 let text = `///|\nfn expect_compatibility_regression(source : String, expected : Array[String]) -> Unit raise {\n  match @moonwren.run(source) {\n    @moonwren.ProgramCompleted(_, output) => assert_eq(output, expected)\n    @moonwren.ProgramFailed(issues, _) => fail(issues[0].message)\n  }\n}\n`;
 for (const fixture of fixtures) {
   const source = readFileSync(resolve(root, `conformance/wren-0.4.0/${fixture}.wren`), "utf8").replaceAll("\r\n", "\n").trimEnd();

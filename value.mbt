@@ -5,6 +5,7 @@ pub(all) enum CoreClass {
   ObjectClass
   BoolClass
   ClassClass
+  ClassAttributesClass
   FiberClass
   FnClass
   ListClass
@@ -20,6 +21,7 @@ pub(all) enum CoreClass {
   WhereSequenceClass
   SkipSequenceClass
   TakeSequenceClass
+  SystemClass
   StringClass
   StringByteSequenceClass
   StringCodePointSequenceClass
@@ -37,6 +39,7 @@ pub fn CoreClass::name(self : CoreClass) -> String {
     ObjectClass => "Object"
     BoolClass => "Bool"
     ClassClass => "Class"
+    ClassAttributesClass => "ClassAttributes"
     FiberClass => "Fiber"
     FnClass => "Fn"
     ListClass => "List"
@@ -52,6 +55,7 @@ pub fn CoreClass::name(self : CoreClass) -> String {
     WhereSequenceClass => "WhereSequence"
     SkipSequenceClass => "SkipSequence"
     TakeSequenceClass => "TakeSequence"
+    SystemClass => "System"
     StringClass => "String"
     StringByteSequenceClass => "StringByteSequence"
     StringCodePointSequenceClass => "StringCodePointSequence"
@@ -236,8 +240,8 @@ pub fn Value::is_truthy(self : Value) -> Bool {
 
 ///|
 /// Wren 0.4 formats numbers with 14 significant decimal digits. MoonBit's
-/// default formatter intentionally preserves more precision, so normalize its
-/// shortest round-trippable spelling to Wren's public representation.
+/// shortest spelling can omit significant subnormal digits. Expand the exact
+/// binary rational before applying decimal ties-to-even rounding.
 fn wren_number_to_text(number : Double) -> String {
   if number.is_nan() {
     return "nan"
@@ -248,66 +252,54 @@ fn wren_number_to_text(number : Double) -> String {
   if number.is_neg_inf() {
     return "-infinity"
   }
-  let raw = number.to_string().to_array()
-  let mut index = 0
-  let mut negative = false
-  if raw.length() > 0 && raw[0].to_int() == 45 {
-    negative = true
-    index = 1
+  let bits = number.reinterpret_as_uint64()
+  let negative = (bits & 0x8000000000000000UL) != 0UL
+  if number == 0.0 {
+    return if negative { "-0" } else { "0" }
   }
+  if number.abs() < 1.0e14 && number == number.to_int64().to_double() {
+    return number.to_int64().to_string()
+  }
+  let encoded_exponent = ((bits >> 52) & 0x7ffUL).to_int()
+  let significand = (bits & 0x000fffffffffffffUL) |
+    (if encoded_exponent == 0 { 0UL } else { 0x0010000000000000UL })
+  let exponent = if encoded_exponent == 0 {
+    -1074
+  } else {
+    encoded_exponent - 1075
+  }
+  let coefficient = @bigint.BigInt::from_uint64(significand)
+  let coefficient = if exponent >= 0 {
+    coefficient.shl(exponent)
+  } else {
+    coefficient *
+    @bigint.BigInt::from_int(5).pow(@bigint.BigInt::from_int(-exponent))
+  }
+  let raw = coefficient.to_string().to_array()
   let digits : Array[Int32] = []
-  let mut decimal_position = -1
-  let mut exponent_sign = 1
-  let mut exponent_value = 0
-  let mut reading_exponent = false
-  while index < raw.length() {
-    let code = raw[index].to_int()
-    if code == 46 {
-      decimal_position = digits.length()
-    } else if code == 69 || code == 101 {
-      reading_exponent = true
-      if decimal_position < 0 {
-        decimal_position = digits.length()
-      }
-    } else if reading_exponent && code == 45 {
-      exponent_sign = -1
-    } else if reading_exponent && code == 43 {
-      exponent_sign = 1
-    } else if code >= 48 && code <= 57 {
-      if reading_exponent {
-        exponent_value = exponent_value * 10 + code - 48
-      } else {
-        digits.push(code - 48)
-      }
-    }
-    index = index + 1
+  for character in raw {
+    digits.push(character.to_int() - 48)
   }
-  if decimal_position < 0 {
-    decimal_position = digits.length()
-  }
-  decimal_position = decimal_position + exponent_sign * exponent_value
-  let mut leading = 0
-  while leading < digits.length() && digits[leading] == 0 {
-    leading = leading + 1
-  }
-  if leading == digits.length() {
-    return if negative ||
-      number.reinterpret_as_uint64() == 0x8000_0000_0000_0000UL {
-      "-0"
-    } else {
-      "0"
-    }
-  }
-  decimal_position = decimal_position - leading
+  let decimal_position = digits.length() +
+    (if exponent < 0 { exponent } else { 0 })
   let significant : Array[Int32] = []
-  for digit_index = leading
+  for digit_index = 0
       digit_index < digits.length() && significant.length() < 14
       digit_index = digit_index + 1 {
     significant.push(digits[digit_index])
   }
   let mut scientific_exponent = decimal_position - 1
-  if leading + significant.length() < digits.length() &&
-    digits[leading + significant.length()] >= 5 {
+  let mut remainder = false
+  for index = 15; index < digits.length(); index = index + 1 {
+    if digits[index] != 0 {
+      remainder = true
+    }
+  }
+  if digits.length() > 14 &&
+    (
+      digits[14] > 5 ||
+      (digits[14] == 5 && (remainder || significant[13] % 2 != 0))
+    ) {
     let mut carry_index = significant.length() - 1
     let mut carry = true
     while carry && carry_index >= 0 {
@@ -353,7 +345,9 @@ fn wren_number_to_text(number : Double) -> String {
     } else {
       -scientific_exponent
     }
-    return text + magnitude.to_string()
+    return text +
+      (if magnitude < 10 { "0" } else { "" }) +
+      magnitude.to_string()
   }
   let fixed_position = scientific_exponent + 1
   if fixed_position <= 0 {
