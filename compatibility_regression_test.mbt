@@ -563,3 +563,226 @@ test "Wren 0.4.0 frozen number-format output" {
     "infinity", "-infinity", "nan",
   ])
 }
+
+///|
+test "Wren 0.4.0 frozen core-errors output" {
+  let source =
+    #|System.print(Fiber.new { []["x"] }.try())
+    #|System.print(Fiber.new { [][0.5] }.try())
+    #|System.print(Fiber.new { [][0] }.try())
+    #|System.print(Fiber.new { [1][Num.infinity] }.try())
+    #|System.print(Fiber.new { [1][0]=2 }.try())
+    #|System.print(Fiber.new { [1]["x"]=2 }.try())
+    #|System.print(Fiber.new { [1][0.5]=2 }.try())
+    #|System.print(Fiber.new { [1].insert("x",2) }.try())
+    #|System.print(Fiber.new { [1].insert(0.5,2) }.try())
+    #|System.print(Fiber.new { [1].insert(8,2) }.try())
+    #|System.print(Fiber.new { [1].removeAt("x") }.try())
+    #|System.print(Fiber.new { [1].removeAt(0.5) }.try())
+    #|System.print(Fiber.new { [1].removeAt(8) }.try())
+    #|System.print(Fiber.new { [1].swap("x",0) }.try())
+    #|System.print(Fiber.new { [1].swap(0,"x") }.try())
+    #|System.print(Fiber.new { [1].swap(0,0.5) }.try())
+    #|System.print(Fiber.new { [1].swap(0,4) }.try())
+    #|System.print(Fiber.new { List.filled("x",0) }.try())
+    #|System.print(Fiber.new { List.filled(0.5,0) }.try())
+    #|System.print(Fiber.new { List.filled(-1,0) }.try())
+    #|System.print(Fiber.new { [1].iterate("x") }.try())
+    #|System.print(Fiber.new { [1].iterate(0.5) }.try())
+    #|System.print(Fiber.new { [1].iteratorValue("x") }.try())
+    #|System.print(Fiber.new { [1].iteratorValue(0.5) }.try())
+    #|System.print(Fiber.new { [1].iteratorValue(8) }.try())
+    #|System.print(Fiber.new { [1][0.5..0] }.try())
+    #|System.print(Fiber.new { [1][0..0.5] }.try())
+    #|System.print(Fiber.new { [1][8..0] }.try())
+    #|System.print(Fiber.new { [1][0..8] }.try())
+    #|System.print(Fiber.new { "a"[0.5..0] }.try())
+    #|System.print(Fiber.new { "a"[0..0.5] }.try())
+    #|System.print(Fiber.new { "a"[8..0] }.try())
+    #|System.print(Fiber.new { "a"[0..8] }.try())
+    #|System.print(Fiber.new { {}[[]] }.try())
+    #|System.print(Fiber.new { {}.containsKey([]) }.try())
+    #|System.print(Fiber.new { {}.remove([]) }.try())
+    #|System.print(Fiber.new { {}.addCore_([],42) }.try())
+    #|System.print(Fiber.new { {}.iterate("x") }.try())
+    #|System.print(Fiber.new { {}.iterate(0.5) }.try())
+    #|System.print(Fiber.new { {}.iteratorValue("x") }.try())
+    #|System.print(Fiber.new { {}.iteratorValue(0.5) }.try())
+    #|System.print(Fiber.new { {}.iteratorValue(0) }.try())
+    #|System.print(Fiber.new { {}.keyIteratorValue_("x") }.try())
+    #|System.print(Fiber.new { {}.valueIteratorValue_(0) }.try())
+    #|System.print(Fiber.new { (0..1).iterate("x") }.try())
+    #|System.print(Fiber.new { (0..1).iteratorValue("x") }.try())
+    #|System.print(Fiber.new { 2.pow("x") }.try())
+    #|System.print(Fiber.new { 2.atan("x") }.try())
+    #|System.print(Fiber.new { 2.min("x") }.try())
+    #|System.print(Fiber.new { 2.max("x") }.try())
+    #|System.print(Fiber.new { 2.clamp("x",2) }.try())
+    #|System.print(Fiber.new { 2.clamp(0,"x") }.try())
+    #|System.print(Fiber.new { Fn.new(42) }.try())
+    #|System.print(Fiber.new { Fiber.new(42) }.try())
+    #|System.print(Fiber.new { Fn.new { |x| x }.call() }.try())
+    #|System.print(Fiber.new { [1].skip("x") }.try())
+    #|System.print(Fiber.new { [1].skip(0.5) }.try())
+    #|System.print(Fiber.new { [1].skip(-1) }.try())
+    #|System.print(Fiber.new { [1].take("x") }.try())
+    #|System.print(Fiber.new { [1].take(0.5) }.try())
+    #|System.print(Fiber.new { [1].take(-1) }.try())
+    #|System.print(Fiber.new { [].reduce(Fn.new { |a,b| a+b }) }.try())
+    #|System.print(Fiber.new { [1].join(42) }.try())
+    #|System.print(Fiber.new { [1].sort(42) }.try())
+    #|System.print(Fiber.new { String.fromByte("x") }.try())
+    #|System.print(Fiber.new { String.fromByte(0.5) }.try())
+    #|System.print(Fiber.new { String.fromByte(-1) }.try())
+    #|System.print(Fiber.new { String.fromByte(256) }.try())
+    #|System.print(Fiber.new { [].join(42) }.try())
+    #|System.print(Fiber.new { [1,2].join(42) }.try())
+    #|System.print(Fiber.new { [1].iteratorValue(-1) }.try())
+    #|System.print(Fiber.new { 2.clamp(10,0) }.try())
+    #|System.print(Fiber.new { (0/0).min(1) }.try())
+    #|System.print(Fiber.new { (0/0).max(1) }.try())
+    #|System.print(Fiber.new { (1/(-0.0).min(0.0)) }.try())
+    #|System.print(Fiber.new { [String.fromByte(255), "é"].join(String.fromByte(254)).bytes.toList }.try())
+    #|System.print(Fiber.new { {}.join(42) }.try())
+    #|System.print(Fiber.new { "".join(42) }.try())
+    #|System.print(Fiber.new { "a".join(42) }.try())
+    #|System.print(Fiber.new { [].add() }.try())
+    #|System.print(Fiber.new { [].add(1,2) }.try())
+    #|System.print(Fiber.new { List.new(1) }.try())
+    #|System.print(Fiber.new { List.filled(1) }.try())
+    #|System.print(Fiber.new { Map.new(1) }.try())
+    #|System.print(Fiber.new { Num.fromString() }.try())
+    #|System.print(Fiber.new { Num.fromString("1","2") }.try())
+    #|System.print(Fiber.new { String.fromByte() }.try())
+    #|System.print(Fiber.new { String.fromCodePoint() }.try())
+    #|System.print(Fiber.new { Fiber.new() }.try())
+    #|System.print(Fiber.new { Fn.new() }.try())
+    #|System.print(Fiber.new { System.print(1,2) }.try())
+    #|System.print(Fiber.new { System.write() }.try())
+    #|System.print(Fiber.new { System.writeObject_() }.try())
+    #|System.print(Fiber.new { [].join(1,2) }.try())
+    #|System.print(Fiber.new { [].reduce() }.try())
+    #|System.print(Fiber.new { [].sort(1,2) }.try())
+    #|System.print(Fiber.new { [].clear(1) }.try())
+    #|System.print(Fiber.new { (0..1).iterate() }.try())
+    #|System.print(Fiber.new { Fiber.new(Fn.new { |a,b| a }) }.try())
+    #|System.print(Fiber.new { 42.missing() }.try())
+    #|System.print(Fiber.new { 42.missing }.try())
+    #|System.print(Fiber.new { [].missing() }.try())
+    #|System.print(Fiber.new { [].missing }.try())
+    #|System.print(Fiber.new { "x".missing() }.try())
+    #|System.print(Fiber.new { "x".missing }.try())
+    #|System.print(Fiber.new { {}.missing() }.try())
+    #|System.print(Fiber.new { {}.missing }.try())
+    #|System.print(Fiber.new { Num.missing() }.try())
+    #|System.print(Fiber.new { Num.missing }.try())
+    #|System.print(Fiber.new { Num.type.missing() }.try())
+    #|System.print(Fiber.new { Num.type.missing }.try())
+    #|System.print(Fiber.new { Class.missing() }.try())
+    #|System.print(Fiber.new { Class.missing }.try())
+    #|System.print(Fiber.new { System.missing() }.try())
+    #|System.print(Fiber.new { System.missing }.try())
+    #|System.print(Fiber.new { Fn.new {}.missing() }.try())
+    #|System.print(Fiber.new { Fn.new {}.missing }.try())
+    #|System.print(Fiber.new { Fiber.new {}.missing() }.try())
+    #|System.print(Fiber.new { Fiber.new {}.missing }.try())
+    #|System.print(Fiber.new { MapSequence.new([], null).missing() }.try())
+    #|System.print(Fiber.new { MapSequence.new([], null).missing }.try())
+    #|System.print(Fiber.new { ClassAttributes.new(null,null).missing() }.try())
+    #|System.print(Fiber.new { ClassAttributes.new(null,null).missing }.try())
+  expect_compatibility_regression(source, [
+    "Subscript must be a number or a range.", "Subscript must be an integer.", "Subscript out of bounds.",
+    "Subscript out of bounds.", "2", "Subscript must be a number.", "Subscript must be an integer.",
+    "Index must be a number.", "Index must be an integer.", "Index out of bounds.",
+    "Index must be a number.", "Index must be an integer.", "Index out of bounds.",
+    "Index 0 must be a number.", "Index 1 must be a number.", "Index 1 must be an integer.",
+    "Index 1 out of bounds.", "Size must be a number.", "Size must be an integer.",
+    "Size cannot be negative.", "Iterator must be a number.", "Iterator must be an integer.",
+    "Iterator must be a number.", "Iterator must be an integer.", "Iterator out of bounds.",
+    "Range start must be an integer.", "Range end must be an integer.", "Range start out of bounds.",
+    "Range end out of bounds.", "Range start must be an integer.", "Range end must be an integer.",
+    "Range start out of bounds.", "Range end out of bounds.", "Key must be a value type.",
+    "Key must be a value type.", "Key must be a value type.", "Key must be a value type.",
+    "false", "false", "Iterator must be a number.", "Iterator must be an integer.",
+    "Iterator out of bounds.", "Iterator must be a number.", "Iterator out of bounds.",
+    "Iterator must be a number.", "x", "Power value must be a number.", "x value must be a number.",
+    "Other value must be a number.", "Other value must be a number.", "Min value must be a number.",
+    "Max value must be a number.", "Argument must be a function.", "Argument must be a function.",
+    "Function expects more arguments.", "Count must be a non-negative integer.",
+    "Count must be a non-negative integer.", "Count must be a non-negative integer.",
+    "Count must be a non-negative integer.", "Count must be a non-negative integer.",
+    "Count must be a non-negative integer.", "Can't reduce an empty sequence.", "1",
+    "Comparer must be a function.", "Byte must be a number.", "Byte must be an integer.",
+    "Byte cannot be negative.", "Byte cannot be greater than 0xff.", "", "Right operand must be a string.",
+    "1", "10", "1", "1", "-infinity", "[255, 254, 195, 169]", "", "", "a", "List does not implement 'add()'.",
+    "List does not implement 'add(_,_)'.", "List metaclass does not implement 'new(_)'.",
+    "List metaclass does not implement 'filled(_)'.", "Map metaclass does not implement 'new(_)'.",
+    "Num metaclass does not implement 'fromString()'.", "Num metaclass does not implement 'fromString(_,_)'.",
+    "String metaclass does not implement 'fromByte()'.", "String metaclass does not implement 'fromCodePoint()'.",
+    "Fiber metaclass does not implement 'new()'.", "Fn metaclass does not implement 'new()'.",
+    "System metaclass does not implement 'print(_,_)'.", "System metaclass does not implement 'write()'.",
+    "System metaclass does not implement 'writeObject_()'.", "List does not implement 'join(_,_)'.",
+    "List does not implement 'reduce()'.", "List does not implement 'sort(_,_)'.",
+    "List does not implement 'clear(_)'.", "Range does not implement 'iterate()'.",
+    "Function cannot take more than one parameter.", "Num does not implement 'missing()'.",
+    "Num does not implement 'missing'.", "List does not implement 'missing()'.",
+    "List does not implement 'missing'.", "String does not implement 'missing()'.",
+    "String does not implement 'missing'.", "Map does not implement 'missing()'.",
+    "Map does not implement 'missing'.", "Num metaclass does not implement 'missing()'.",
+    "Num metaclass does not implement 'missing'.", "Class does not implement 'missing()'.",
+    "Class does not implement 'missing'.", "Class does not implement 'missing()'.",
+    "Class does not implement 'missing'.", "System metaclass does not implement 'missing()'.",
+    "System metaclass does not implement 'missing'.", "Fn does not implement 'missing()'.",
+    "Fn does not implement 'missing'.", "Fiber does not implement 'missing()'.",
+    "Fiber does not implement 'missing'.", "MapSequence does not implement 'missing()'.",
+    "MapSequence does not implement 'missing'.", "ClassAttributes does not implement 'missing()'.",
+    "ClassAttributes does not implement 'missing'.",
+  ])
+}
+
+///|
+test "Wren 0.4.0 frozen sequence-join-semantics output" {
+  let source =
+    #|System.print([].join(42))
+    #|System.print([1].join(42))
+    #|System.print(Fiber.new { [1, 2].join(42) }.try())
+    #|var raw = String.fromByte(255)
+    #|var separator = String.fromByte(254)
+    #|System.print([raw, "é"].join(separator).bytes.toList)
+    #|System.print([raw].toString.bytes.toList)
+    #|System.print(MapEntry.new(raw, separator).toString.bytes.toList)
+    #|System.print({raw: separator}.toString.bytes.toList)
+    #|class Item {
+    #|  construct new(number) { _number = number }
+    #|  toString {
+    #|    Fiber.yield(_number)
+    #|    return String.fromByte(255)
+    #|  }
+    #|}
+    #|var worker = Fiber.new { [Item.new(1), Item.new(2)].join(separator).bytes.toList }
+    #|while (!worker.isDone) System.print(worker.call())
+    #|var events = []
+    #|class Inspect {
+    #|  construct new() {}
+    #|  toString {
+    #|    events.add("formatted")
+    #|    return "value"
+    #|  }
+    #|}
+    #|System.print(Fiber.new { [1, Inspect.new()].join(42) }.try())
+    #|System.print(events)
+    #|class Invalid {
+    #|  construct new() {}
+    #|  toString { 42 }
+    #|}
+    #|System.print(Fiber.new { [Invalid.new()].join() }.try())
+    #|var mapped = {"key": Item.new(3)}
+    #|worker = Fiber.new { mapped.join() }
+    #|while (!worker.isDone) System.print(worker.call())
+  expect_compatibility_regression(source, [
+    "", "1", "Right operand must be a string.", "[255, 254, 195, 169]", "[91, 255, 93]",
+    "[255, 58, 254]", "[123, 255, 58, 32, 254, 125]", "1", "2", "[255, 254, 255]",
+    "Right operand must be a string.", "[]", "Right operand must be a string.", "3",
+    "key:�",
+  ])
+}

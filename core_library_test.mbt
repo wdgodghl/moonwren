@@ -7,6 +7,33 @@ fn expect_core_output(source : String, expected : Array[String]) -> Unit raise {
 }
 
 ///|
+test "expression API preserves raw bytes in collection formatting and join" {
+  for
+    (source, expected) in [
+      ("[String.fromByte(255)].toString", [91, 255, 93]),
+      (
+        "MapEntry.new(String.fromByte(255), String.fromByte(254)).toString",
+        [255, 58, 254],
+      ),
+      (
+        "[String.fromByte(255), String.fromByte(254)].join(String.fromByte(0))",
+        [255, 0, 254],
+      ),
+      (
+        "{String.fromByte(255): String.fromByte(254)}.toString",
+        [123, 255, 58, 32, 254, 125],
+      ),
+    ] {
+    match @moonwren.evaluate(source) {
+      @moonwren.EvaluationSucceeded(@moonwren.RawStringValue(bytes)) =>
+        assert_eq(bytes, expected)
+      @moonwren.EvaluationSucceeded(_) => fail("raw String expected")
+      @moonwren.EvaluationFailed(issue) => fail(issue.message)
+    }
+  }
+}
+
+///|
 test "core class objects expose names supertypes and constructors" {
   let source = "var list = List.new()\n" +
     "var map = Map.new()\n" +

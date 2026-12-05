@@ -757,12 +757,8 @@ fn is_valid_map_key(value : Value) -> Bool {
 }
 
 ///|
-fn invalid_map_key(value : Value, span : SourceSpan) -> EvaluationResult {
-  evaluation_error(
-    InvalidMapKey,
-    "Map keys must be immutable values, received \{value.type_name()}",
-    span,
-  )
+fn invalid_map_key(_value : Value, span : SourceSpan) -> EvaluationResult {
+  evaluation_error(InvalidMapKey, "Key must be a value type.", span)
 }
 
 ///|
@@ -1696,7 +1692,7 @@ fn invoke_function(
   if arguments.length() < closure.parameters.length() {
     return evaluation_error(
       InvalidArity,
-      "function expects at least \{closure.parameters.length()} arguments, received \{arguments.length()}",
+      "Function expects more arguments.",
       span,
     )
   }
@@ -2491,7 +2487,7 @@ fn construct_instance(
     None =>
       evaluation_error(
         UndefinedMethod,
-        "class '\{class_definition.name}' does not implement constructor '\{name}' with \{arguments.length()} arguments",
+        "\{class_definition.name} metaclass does not implement '\{call_signature(name, arguments.length())}'.",
         span,
       )
     Some(resolved) => {
@@ -2615,7 +2611,7 @@ fn invoke_instance_method(
       } else {
         evaluation_error(
           UndefinedMethod,
-          "\{class_definition.name} does not implement method '\{name}' with \{arguments.length()} arguments",
+          "\{class_definition.name} does not implement '\{call_signature(name, arguments.length())}'.",
           span,
         )
       }
@@ -2640,40 +2636,48 @@ fn collection_index(
   length : Int32,
   allow_end : Bool,
   span : SourceSpan,
+  label~ : String = "Index",
 ) -> CollectionIndexResult {
   match value {
     NumberValue(number) => {
-      let raw_index = number.to_int()
-      let index = if raw_index < 0 { raw_index + length } else { raw_index }
-      if raw_index.to_double() != number {
+      let index = if number < 0.0 {
+        number + length.to_double()
+      } else {
+        number
+      }
+      if number.floor() != number {
         CollectionIndexFailed(
           Diagnostic::new(
             Runtime,
             InvalidIndex,
-            "list index must be an integer",
+            "\{label} must be an integer.",
             span,
           ),
         )
-      } else if index < 0 ||
-        (if allow_end { index > length } else { index >= length }) {
+      } else if index < 0.0 ||
+        (if allow_end {
+          index > length.to_double()
+        } else {
+          index >= length.to_double()
+        }) {
         CollectionIndexFailed(
           Diagnostic::new(
             Runtime,
             IndexOutOfBounds,
-            "list index \{raw_index} is outside the valid range",
+            "\{label} out of bounds.",
             span,
           ),
         )
       } else {
-        CollectionIndexSucceeded(index)
+        CollectionIndexSucceeded(index.to_int())
       }
     }
-    other =>
+    _ =>
       CollectionIndexFailed(
         Diagnostic::new(
           Runtime,
           InvalidIndex,
-          "list index must be a Num, received \{other.type_name()}",
+          "\{label} must be a number.",
           span,
         ),
       )
@@ -2692,7 +2696,14 @@ fn collection_range(
     to == (if inclusive { -1.0 } else { length.to_double() }) {
     return CollectionRangeSucceeded(0, 0, 0)
   }
-  let start = match collection_index(Value::number(from), length, false, span) {
+  let start = match
+    collection_index(
+      Value::number(from),
+      length,
+      false,
+      span,
+      label="Range start",
+    ) {
     CollectionIndexSucceeded(index) => index
     CollectionIndexFailed(issue) => return CollectionRangeFailed(issue)
   }
@@ -2702,7 +2713,7 @@ fn collection_range(
       Diagnostic::new(
         Runtime,
         InvalidIndex,
-        "range end must be an integer",
+        "Range end must be an integer.",
         span,
       ),
     )
@@ -2719,7 +2730,7 @@ fn collection_range(
       Diagnostic::new(
         Runtime,
         IndexOutOfBounds,
-        "range end is outside the valid range",
+        "Range end out of bounds.",
         span,
       ),
     )
@@ -2815,8 +2826,21 @@ fn read_subscript(
         match index {
           RangeValue(from, to, inclusive) =>
             read_list_range(items, from, to, inclusive, span, context)
+          value if !(value is NumberValue(_)) =>
+            evaluation_error(
+              InvalidIndex,
+              "Subscript must be a number or a range.",
+              span,
+            )
           value =>
-            match collection_index(value, items.length(), false, span) {
+            match
+              collection_index(
+                value,
+                items.length(),
+                false,
+                span,
+                label="Subscript",
+              ) {
               CollectionIndexSucceeded(index) =>
                 EvaluationSucceeded(items[index])
               CollectionIndexFailed(issue) => EvaluationFailed(issue)
@@ -2936,7 +2960,14 @@ fn write_subscript(
         evaluation_error(InvalidOperand, "list is not available", span)
       } else {
         let items = context.lists[identifier].items
-        match collection_index(index, items.length(), false, span) {
+        match
+          collection_index(
+            index,
+            items.length(),
+            false,
+            span,
+            label="Subscript",
+          ) {
           CollectionIndexSucceeded(index) => {
             items[index] = value
             EvaluationSucceeded(value)
@@ -2968,16 +2999,63 @@ fn write_subscript(
 }
 
 ///|
+fn value_dispatch_name(value : Value, context : RuntimeContext) -> String {
+  match value {
+    InstanceValue(identifier) =>
+      context.classes[context.instances[identifier].class_identifier].name
+    ClassValue(identifier) => context.classes[identifier].name + " metaclass"
+    CoreClassValue(ClassClass) | UserMetaClassValue(_) | MetaClassValue(_) =>
+      "Class"
+    CoreClassValue(class_value) => class_value.name() + " metaclass"
+    SystemValue => "System metaclass"
+    SequenceValue(_) =>
+      match core_class_for_value(value, context) {
+        CoreClassValue(class_value) => class_value.name()
+        _ => "Sequence"
+      }
+    _ => value.type_name()
+  }
+}
+
+///|
+fn call_signature(name : String, arity : Int32) -> String {
+  let parameters = Array::make(arity, "_").join(",")
+  if name == "[]" {
+    "[\{parameters}]"
+  } else if name == "[]=" {
+    "[\{Array::make(arity - 1, "_").join(",")}]=(_)"
+  } else if arity == 0 && (name == "-" || name == "!" || name == "~") {
+    name
+  } else {
+    "\{name}(\{parameters})"
+  }
+}
+
+///|
 fn invalid_collection_arity(
   owner : String,
   name : String,
-  expected : Int32,
+  _expected : Int32,
   received : Int32,
   span : SourceSpan,
 ) -> EvaluationResult {
+  let owner = if name == "new" ||
+    (owner == "List" && name == "filled") ||
+    (owner == "Num" && name == "fromString") ||
+    (owner == "String" && (name == "fromByte" || name == "fromCodePoint")) ||
+    owner == "System" ||
+    (owner == "Object" && name == "same") ||
+    (
+      owner == "Fiber" &&
+      (name == "abort" || name == "yield" || name == "suspend")
+    ) {
+    owner + " metaclass"
+  } else {
+    owner
+  }
   evaluation_error(
     InvalidArity,
-    "\{owner}.\{name} expects \{expected} arguments, received \{received}",
+    "\{owner} does not implement '\{call_signature(name, received)}'.",
     span,
   )
 }
@@ -3001,54 +3079,34 @@ fn indexed_iterator(
         } else {
           EvaluationSucceeded(Value::number(0.0))
         }
-      NumberValue(number) => {
-        let index = number.to_int()
-        if index.to_double() != number {
-          evaluation_error(
-            InvalidOperand,
-            "\{owner} iterator must be an integer",
-            span,
-          )
-        } else if index < 0 || index >= items.length() {
+      NumberValue(number) =>
+        if number.floor() != number {
+          evaluation_error(InvalidOperand, "Iterator must be an integer.", span)
+        } else if number < 0.0 || number >= (items.length() - 1).to_double() {
           EvaluationSucceeded(Value::bool(false))
-        } else if index + 1 < items.length() {
-          EvaluationSucceeded(Value::number((index + 1).to_double()))
+        } else if number + 1.0 < items.length().to_double() {
+          EvaluationSucceeded(Value::number(number + 1.0))
         } else {
           EvaluationSucceeded(Value::bool(false))
         }
-      }
-      value =>
-        evaluation_error(
-          InvalidOperand,
-          "\{owner} iterator must be null or Num, received \{value.type_name()}",
-          span,
-        )
+      _ => evaluation_error(InvalidOperand, "Iterator must be a number.", span)
     }
   } else if name == "iteratorValue" {
-    match arguments[0] {
-      NumberValue(number) => {
-        let index = number.to_int()
-        if index.to_double() != number || index < 0 || index >= items.length() {
-          evaluation_error(
-            InvalidOperand,
-            "\{owner} iterator is outside the valid range",
-            span,
-          )
-        } else {
-          EvaluationSucceeded(items[index])
-        }
-      }
-      value =>
-        evaluation_error(
-          InvalidOperand,
-          "\{owner} iterator must be a Num, received \{value.type_name()}",
-          span,
-        )
+    match
+      collection_index(
+        arguments[0],
+        items.length(),
+        false,
+        span,
+        label="Iterator",
+      ) {
+      CollectionIndexFailed(issue) => EvaluationFailed(issue)
+      CollectionIndexSucceeded(index) => EvaluationSucceeded(items[index])
     }
   } else {
     evaluation_error(
       UndefinedMethod,
-      "\{owner} does not implement method '\{name}'",
+      "\{owner} does not implement '\{call_signature(name, arguments.length())}'.",
       span,
     )
   }
@@ -3072,25 +3130,21 @@ fn sparse_indexed_iterator(
         if index.to_double() != number {
           return evaluation_error(
             InvalidOperand,
-            "\{owner} iterator must be an integer",
+            "Iterator must be an integer.",
             span,
           )
         }
         index
       }
-      value =>
+      _ =>
         return evaluation_error(
           InvalidOperand,
-          "\{owner} iterator must be a Num, received \{value.type_name()}",
+          "Iterator must be a number.",
           span,
         )
     }
     if raw < 0 || raw % 2 != 0 || raw / 2 >= items.length() {
-      return evaluation_error(
-        IndexOutOfBounds,
-        "\{owner} iterator is outside the valid range",
-        span,
-      )
+      return evaluation_error(IndexOutOfBounds, "Iterator out of bounds.", span)
     }
     return EvaluationSucceeded(items[raw / 2])
   }
@@ -3101,7 +3155,7 @@ fn sparse_indexed_iterator(
       if current.to_double() != number {
         return evaluation_error(
           InvalidOperand,
-          "\{owner} iterator must be an integer",
+          "Iterator must be an integer.",
           span,
         )
       }
@@ -3110,10 +3164,10 @@ fn sparse_indexed_iterator(
       }
       (current / 2 + 1) * 2
     }
-    value =>
+    _ =>
       return evaluation_error(
         InvalidOperand,
-        "\{owner} iterator must be null or Num, received \{value.type_name()}",
+        "Iterator must be a number.",
         span,
       )
   }
@@ -3984,10 +4038,10 @@ fn invoke_range_method(
   let next = match arguments[0] {
     NullValue => from
     NumberValue(current) => current + step
-    value =>
+    _ =>
       return evaluation_error(
         InvalidOperand,
-        "Range iterator must be null or Num, received \{value.type_name()}",
+        "Iterator must be a number.",
         span,
       )
   }
@@ -4981,15 +5035,11 @@ fn non_negative_count(value : Value) -> Int32? {
 
 ///|
 fn invalid_function_argument(
-  owner : String,
-  name : String,
+  _owner : String,
+  _name : String,
   span : SourceSpan,
 ) -> EvaluationResult {
-  evaluation_error(
-    InvalidOperand,
-    "\{owner}.\{name} expects a function argument",
-    span,
-  )
+  evaluation_error(InvalidOperand, "Comparer must be a function.", span)
 }
 
 ///|
@@ -5518,7 +5568,7 @@ fn finish_fiber_sequence_operation(
       Diagnostic::new(
         Runtime,
         InvalidOperand,
-        "Sequence.reduce cannot reduce an empty sequence without a seed",
+        "Can't reduce an empty sequence.",
         span,
       ),
     )
@@ -5732,7 +5782,7 @@ fn execute_fiber_sequence_operation(
 priv enum FiberSequenceConsumer {
   CountElements(Int32)
   FindElement(Value)
-  JoinElements(String, String, Bool)
+  JoinElements(Value, Value, Bool)
   CollectElements(Int32)
   AppendElements(Int32, Value)
   WriteElements(Bool)
@@ -5754,7 +5804,7 @@ fn consume_fiber_sequence(
         let result = match consumer {
           CountElements(count) => Value::number(count.to_double())
           FindElement(_) => Value::bool(false)
-          JoinElements(_, text, _) => Value::string(text)
+          JoinElements(_, text, _) => text
           CollectElements(identifier) => Value::list(identifier)
           AppendElements(_, source) => source
           TestEmpty => Value::bool(true)
@@ -5790,6 +5840,15 @@ fn consume_fiber_sequence(
           context,
         )
       FiberIteratorAdvanced(next, value) => {
+        let consumer = match consumer {
+          JoinElements(separator, text, false) =>
+            match evaluate_binary_values(Add, text, separator, span, context) {
+              EvaluationFailed(issue) => return FiberExpressionFailed(issue)
+              EvaluationSucceeded(prefix) =>
+                JoinElements(separator, prefix, true)
+            }
+          _ => consumer
+        }
         if (
             value is InstanceValue(_) ||
             value is ClassValue(_) ||
@@ -5834,13 +5893,18 @@ fn consume_fiber_sequence(
               consumer
             }
           }
-          JoinElements(separator, text, first) => {
-            let prefix = if first { text } else { text + separator }
-            JoinElements(
-              separator,
-              prefix + runtime_value_to_text(value, context, 0),
-              false,
-            )
+          JoinElements(separator, text, _) => {
+            let formatted = if value is StringValue(_) ||
+              value is RawStringValue(_) {
+              value
+            } else {
+              Value::string(runtime_value_to_text(value, context, 0))
+            }
+            match evaluate_binary_values(Add, text, formatted, span, context) {
+              EvaluationFailed(issue) => return FiberExpressionFailed(issue)
+              EvaluationSucceeded(joined) =>
+                JoinElements(separator, joined, false)
+            }
           }
           CollectElements(identifier) | AppendElements(identifier, _) => {
             context.lists[identifier].items.push(value)
@@ -5893,6 +5957,17 @@ fn consume_fiber_element_result(
             context,
           )
         }
+      }
+      if consumer is JoinElements(_, _, _) &&
+        !(value is StringValue(_) || value is RawStringValue(_)) {
+        return FiberExpressionFailed(
+          Diagnostic::new(
+            Runtime,
+            InvalidOperand,
+            "Right operand must be a string.",
+            span,
+          ),
+        )
       }
       let formatted = if value is StringValue(_) || value is RawStringValue(_) {
         value
@@ -6153,7 +6228,7 @@ fn start_fiber_expression_call(
       Diagnostic::new(
         Runtime,
         InvalidArity,
-        "function expects at least {closure.parameters.length()} arguments, received {arguments.length()}",
+        "Function expects more arguments.",
         span,
       ),
     )
@@ -6388,15 +6463,15 @@ fn prepare_evaluated_method_call(
     })
   if uses_sequence_methods &&
     (
-      receiver is InstanceValue(_) ||
-      receiver is SequenceValue(_) ||
-      receiver is ListValue(_)
+      name == "join" ||
+      !(receiver is StringValue(_) || receiver is RawStringValue(_))
     ) {
     let consumer = match (name, arguments[:]) {
       ("contains", [target]) => Some(FindElement(target))
-      ("join", []) => Some(JoinElements("", "", true))
-      ("join", [StringValue(separator)]) =>
-        Some(JoinElements(separator, "", true))
+      ("join", []) =>
+        Some(JoinElements(Value::string(""), Value::string(""), true))
+      ("join", [separator]) =>
+        Some(JoinElements(separator, Value::string(""), true))
       _ => None
     }
     if consumer is Some(consumer) {
@@ -8613,7 +8688,7 @@ fn invoke_fiber_method(
     _ =>
       evaluation_error(
         UndefinedMethod,
-        "Fiber does not implement method '\{name}'",
+        "Fiber does not implement '\{call_signature(name, arguments.length())}'.",
         span,
       )
   }
@@ -8724,7 +8799,7 @@ fn invoke_sequence_operation(
   span : SourceSpan,
   context : RuntimeContext,
 ) -> EvaluationResult {
-  let owner = receiver.type_name()
+  let owner = value_dispatch_name(receiver, context)
   match name {
     "all" | "any" | "count" | "each" | "map" | "where" => {
       if arguments.length() != 1 {
@@ -8830,27 +8905,21 @@ fn invoke_sequence_operation(
     }
     "join" => {
       if arguments.length() > 1 {
-        return evaluation_error(
-          InvalidArity,
-          "\{owner}.join expects zero or one argument, received \{arguments.length()}",
+        return invalid_collection_arity(
+          owner,
+          name,
+          1,
+          arguments.length(),
           span,
         )
       }
       let separator = if arguments.length() == 0 {
-        ""
+        Value::string("")
       } else {
-        match arguments[0] {
-          StringValue(value) => value
-          value =>
-            return evaluation_error(
-              InvalidOperand,
-              "\{owner}.join separator must be a String, received \{value.type_name()}",
-              span,
-            )
-        }
+        arguments[0]
       }
       let mut iterator = Value::null()
-      let mut text = ""
+      let mut text = Value::string("")
       let mut first = true
       while true {
         match advance_iterable(receiver, iterator, span, context) {
@@ -8861,19 +8930,34 @@ fn invoke_sequence_operation(
             if first {
               first = false
             } else {
-              text = text + separator
+              text = match
+                evaluate_binary_values(Add, text, separator, span, context) {
+                EvaluationFailed(issue) => return EvaluationFailed(issue)
+                EvaluationSucceeded(joined) => joined
+              }
             }
-            text = text + runtime_value_to_text(value, context, 0)
+            let formatted = match
+              read_property(value, "toString", span, context) {
+              EvaluationFailed(issue) => return EvaluationFailed(issue)
+              EvaluationSucceeded(formatted) => formatted
+            }
+            text = match
+              evaluate_binary_values(Add, text, formatted, span, context) {
+              EvaluationFailed(issue) => return EvaluationFailed(issue)
+              EvaluationSucceeded(joined) => joined
+            }
           }
         }
       }
-      EvaluationSucceeded(Value::string(text))
+      EvaluationSucceeded(text)
     }
     "reduce" => {
       if arguments.length() != 1 && arguments.length() != 2 {
-        return evaluation_error(
-          InvalidArity,
-          "\{owner}.reduce expects one or two arguments, received \{arguments.length()}",
+        return invalid_collection_arity(
+          owner,
+          name,
+          1,
+          arguments.length(),
           span,
         )
       }
@@ -8892,7 +8976,7 @@ fn invoke_sequence_operation(
           IteratorComplete =>
             return evaluation_error(
               InvalidOperand,
-              "\{owner}.reduce cannot reduce an empty sequence without a seed",
+              "Can't reduce an empty sequence.",
               span,
             )
           IteratorAdvanced(next, value) => {
@@ -8938,7 +9022,7 @@ fn invoke_sequence_operation(
         None =>
           return evaluation_error(
             InvalidOperand,
-            "\{owner}.\{name} count must be a non-negative integer",
+            "Count must be a non-negative integer.",
             span,
           )
       }
@@ -8952,7 +9036,7 @@ fn invoke_sequence_operation(
     _ =>
       evaluation_error(
         UndefinedMethod,
-        "\{owner} does not implement method '\{name}'",
+        "\{owner} does not implement '\{call_signature(name, arguments.length())}'.",
         span,
       )
   }
@@ -9267,12 +9351,24 @@ fn invoke_list_method(
         invalid_collection_arity("List", name, 2, arguments.length(), span)
       } else {
         let left = match
-          collection_index(arguments[0], items.length(), false, span) {
+          collection_index(
+            arguments[0],
+            items.length(),
+            false,
+            span,
+            label="Index 0",
+          ) {
           CollectionIndexFailed(issue) => return EvaluationFailed(issue)
           CollectionIndexSucceeded(index) => index
         }
         let right = match
-          collection_index(arguments[1], items.length(), false, span) {
+          collection_index(
+            arguments[1],
+            items.length(),
+            false,
+            span,
+            label="Index 1",
+          ) {
           CollectionIndexFailed(issue) => return EvaluationFailed(issue)
           CollectionIndexSucceeded(index) => index
         }
@@ -9283,9 +9379,11 @@ fn invoke_list_method(
       }
     "sort" => {
       if arguments.length() > 1 {
-        return evaluation_error(
-          InvalidArity,
-          "List.sort expects zero or one argument, received \{arguments.length()}",
+        return invalid_collection_arity(
+          "List",
+          name,
+          1,
+          arguments.length(),
           span,
         )
       }
@@ -9407,6 +9505,9 @@ fn invoke_map_method(
     if arguments.length() != 1 {
       return invalid_collection_arity("Map", name, 1, arguments.length(), span)
     }
+    if name == "iterate" && entries.is_empty() {
+      return EvaluationSucceeded(Value::bool(false))
+    }
     if name == "iteratorValue" {
       let raw = match arguments[0] {
         NumberValue(number) => {
@@ -9414,23 +9515,23 @@ fn invoke_map_method(
           if index.to_double() != number {
             return evaluation_error(
               InvalidOperand,
-              "Map iterator must be an integer",
+              "Iterator must be an integer.",
               span,
             )
           }
           index
         }
-        value =>
+        _ =>
           return evaluation_error(
             InvalidOperand,
-            "Map iterator must be a Num, received \{value.type_name()}",
+            "Iterator must be a number.",
             span,
           )
       }
       if raw < 0 || raw % 2 != 0 || raw / 2 >= entries.length() {
         return evaluation_error(
           IndexOutOfBounds,
-          "Map iterator is outside the valid range",
+          "Iterator out of bounds.",
           span,
         )
       }
@@ -9446,7 +9547,7 @@ fn invoke_map_method(
         if current.to_double() != number {
           return evaluation_error(
             InvalidOperand,
-            "Map iterator must be an integer",
+            "Iterator must be an integer.",
             span,
           )
         }
@@ -9455,10 +9556,10 @@ fn invoke_map_method(
         }
         (current / 2 + 1) * 2
       }
-      value =>
+      _ =>
         return evaluation_error(
           InvalidOperand,
-          "Map iterator must be null or Num, received \{value.type_name()}",
+          "Iterator must be a number.",
           span,
         )
     }
@@ -9674,16 +9775,16 @@ fn invoke_core_class_method(
             } else if context.closures[identifier].parameters.length() > 1 {
               evaluation_error(
                 InvalidArity,
-                "Fiber.new function may take zero or one parameter",
+                "Function cannot take more than one parameter.",
                 span,
               )
             } else {
               EvaluationSucceeded(context.new_fiber(identifier))
             }
-          value =>
+          _ =>
             evaluation_error(
               InvalidOperand,
-              "Fiber.new expects a function, received \{value.type_name()}",
+              "Argument must be a function.",
               span,
             )
         }
@@ -9714,10 +9815,10 @@ fn invoke_core_class_method(
       } else {
         match arguments[0] {
           FunctionValue(_) => EvaluationSucceeded(arguments[0])
-          value =>
+          _ =>
             evaluation_error(
               InvalidOperand,
-              "Fn.new expects a function, received \{value.type_name()}",
+              "Argument must be a function.",
               span,
             )
         }
@@ -9736,7 +9837,17 @@ fn invoke_core_class_method(
           None =>
             evaluation_error(
               InvalidOperand,
-              "List.filled size must be a non-negative integer",
+              match arguments[0] {
+                NumberValue(number) =>
+                  if number.floor() != number {
+                    "Size must be an integer."
+                  } else if number < 0.0 {
+                    "Size cannot be negative."
+                  } else {
+                    "Size is too large."
+                  }
+                _ => "Size must be a number."
+              },
               span,
             )
           Some(count) => {
@@ -9853,7 +9964,7 @@ fn invoke_core_class_method(
     _ =>
       evaluation_error(
         UndefinedMethod,
-        "\{class_value.name()} does not implement static method '\{name}'",
+        "\{value_dispatch_name(Value::core_class(class_value), context)} does not implement '\{call_signature(name, arguments.length())}'.",
         span,
       )
   }
@@ -9881,7 +9992,7 @@ fn invoke_number_method(
     name != "clamp" {
     return evaluation_error(
       UndefinedMethod,
-      "Num does not implement method '\{name}'",
+      "Num does not implement '\{call_signature(name, arguments.length())}'.",
       span,
     )
   }
@@ -9900,14 +10011,20 @@ fn invoke_number_method(
     None =>
       return evaluation_error(
         InvalidOperand,
-        "Num.\{name} expects Num arguments",
+        "\{if name == "pow" { "Power value" } else if name == "atan" { "x value" } else if name == "clamp" { "Min value" } else { "Other value" }} must be a number.",
         span,
       )
   }
   match name {
     "atan" => EvaluationSucceeded(Value::number(@math.atan2(number, first)))
-    "min" => EvaluationSucceeded(Value::number(number.min(first)))
-    "max" => EvaluationSucceeded(Value::number(number.max(first)))
+    "min" =>
+      EvaluationSucceeded(
+        Value::number(if number <= first { number } else { first }),
+      )
+    "max" =>
+      EvaluationSucceeded(
+        Value::number(if number > first { number } else { first }),
+      )
     "pow" => EvaluationSucceeded(Value::number(@math.pow(number, first)))
     "clamp" => {
       let maximum = match number_argument(arguments[1]) {
@@ -9915,34 +10032,26 @@ fn invoke_number_method(
         None =>
           return evaluation_error(
             InvalidOperand,
-            "Num.clamp expects Num arguments",
+            "Max value must be a number.",
             span,
           )
       }
-      if first > maximum {
-        evaluation_error(
-          InvalidOperand,
-          "Num.clamp minimum must not exceed maximum",
-          span,
-        )
-      } else {
-        EvaluationSucceeded(
-          Value::number(
-            if number < first {
-              first
-            } else if number > maximum {
-              maximum
-            } else {
-              number
-            },
-          ),
-        )
-      }
+      EvaluationSucceeded(
+        Value::number(
+          if number < first {
+            first
+          } else if number > maximum {
+            maximum
+          } else {
+            number
+          },
+        ),
+      )
     }
     _ =>
       evaluation_error(
         UndefinedMethod,
-        "Num does not implement method '\{name}'",
+        "Num does not implement '\{call_signature(name, arguments.length())}'.",
         span,
       )
   }
@@ -10007,10 +10116,12 @@ fn invoke_method(
         }
       } else if name == "print" || name == "write" || name == "writeObject_" {
         if arguments.length() == 0 {
-          if name == "write" {
-            evaluation_error(
-              InvalidArity,
-              "System.write expects one argument, received zero",
+          if name != "print" {
+            invalid_collection_arity(
+              "System",
+              name,
+              1,
+              arguments.length(),
               span,
             )
           } else if context.write_output("", true) {
@@ -10043,11 +10154,7 @@ fn invoke_method(
             )
           }
         } else {
-          evaluation_error(
-            InvalidArity,
-            "System.\{name} expects \{if name == "print" { "zero or one" } else { "one" }} argument, received \{arguments.length()}",
-            span,
-          )
+          invalid_collection_arity("System", name, 1, arguments.length(), span)
         }
       } else if name == "printAll" || name == "writeAll" {
         if arguments.length() != 1 {
@@ -10093,7 +10200,7 @@ fn invoke_method(
       } else {
         evaluation_error(
           UndefinedMethod,
-          "System does not implement method '\{name}'",
+          "System metaclass does not implement '\{call_signature(name, arguments.length())}'.",
           span,
         )
       }
@@ -10103,7 +10210,7 @@ fn invoke_method(
       } else {
         evaluation_error(
           UndefinedMethod,
-          "Fn does not implement method '\{name}'",
+          "Fn does not implement '\{call_signature(name, arguments.length())}'.",
           span,
         )
       }
@@ -10188,7 +10295,7 @@ fn invoke_method(
     value =>
       evaluation_error(
         UndefinedMethod,
-        "\{value.type_name()} does not implement method '\{name}'",
+        "\{value_dispatch_name(value, context)} does not implement '\{call_signature(name, arguments.length())}'.",
         span,
       )
   }
@@ -10209,7 +10316,7 @@ fn read_sequence_property(
   if name != "count" && name != "isEmpty" && name != "toList" {
     return evaluation_error(
       UndefinedMethod,
-      "\{receiver.type_name()} does not implement '\{name}'.",
+      "\{value_dispatch_name(receiver, context)} does not implement '\{name}'.",
       span,
     )
   }
@@ -10282,14 +10389,14 @@ fn read_core_class_property(
       _ =>
         evaluation_error(
           UndefinedMethod,
-          "Num does not implement static getter '\{name}'",
+          "Num metaclass does not implement '\{name}'.",
           span,
         )
     }
   }
   evaluation_error(
     UndefinedMethod,
-    "\{class_value.name()} does not implement static getter '\{name}'",
+    "\{value_dispatch_name(Value::core_class(class_value), context)} does not implement '\{name}'.",
     span,
   )
 }
@@ -10371,10 +10478,81 @@ fn read_number_property(
     _ =>
       evaluation_error(
         UndefinedMethod,
-        "Num does not implement getter '\{name}'",
+        "Num does not implement '\{name}'.",
         span,
       )
   }
+}
+
+///|
+fn synchronous_display_value(
+  value : Value,
+  span : SourceSpan,
+  context : RuntimeContext,
+  ancestors : Array[Value],
+) -> EvaluationResult {
+  if value is StringValue(_) || value is RawStringValue(_) {
+    return EvaluationSucceeded(value)
+  }
+  if value is InstanceValue(_) || value is ClassValue(_) {
+    return read_property(value, "toString", span, context)
+  }
+  for ancestor in ancestors {
+    if ancestor == value {
+      return EvaluationSucceeded(
+        Value::string(if value is ListValue(_) { "[...]" } else { "{...}" }),
+      )
+    }
+  }
+  let parts : Array[Value] = []
+  match value {
+    ListValue(identifier) => {
+      parts.push(Value::string("["))
+      for item in context.lists[identifier].items {
+        if parts.length() > 1 {
+          parts.push(Value::string(", "))
+        }
+        parts.push(item)
+      }
+      parts.push(Value::string("]"))
+    }
+    MapValue(identifier) => {
+      parts.push(Value::string("{"))
+      for item in context.maps[identifier].entries {
+        if parts.length() > 1 {
+          parts.push(Value::string(", "))
+        }
+        parts.push(item.key)
+        parts.push(Value::string(": "))
+        parts.push(item.value)
+      }
+      parts.push(Value::string("}"))
+    }
+    MapEntryValue(identifier) => {
+      parts.push(context.map_entries[identifier].key)
+      parts.push(Value::string(":"))
+      parts.push(context.map_entries[identifier].value)
+    }
+    _ =>
+      return EvaluationSucceeded(
+        Value::string(runtime_value_to_text(value, context, 0)),
+      )
+  }
+  let path = ancestors.copy()
+  path.push(value)
+  let mut result = Value::string("")
+  for part in parts {
+    let formatted = match synchronous_display_value(part, span, context, path) {
+      EvaluationFailed(issue) => return EvaluationFailed(issue)
+      EvaluationSucceeded(formatted) => formatted
+    }
+    result = match
+      evaluate_binary_values(Add, result, formatted, span, context) {
+      EvaluationFailed(issue) => return EvaluationFailed(issue)
+      EvaluationSucceeded(joined) => joined
+    }
+  }
+  EvaluationSucceeded(result)
 }
 
 ///|
@@ -10463,7 +10641,7 @@ fn read_property(
           } else {
             evaluation_error(
               UndefinedMethod,
-              "\{class_definition.name} does not implement getter '\{name}'",
+              "\{class_definition.name} does not implement '\{name}'.",
               span,
             )
           }
@@ -10522,46 +10700,13 @@ fn read_property(
         Some(resolved) =>
           invoke_static_method(identifier, resolved, [], span, context)
         None =>
-          if name == "toString" || name == "name" {
-            EvaluationSucceeded(Value::string(context.classes[identifier].name))
-          } else if name == "attributes" {
-            EvaluationSucceeded(context.classes[identifier].attributes)
-          } else if name == "type" {
-            EvaluationSucceeded(
-              match context.classes[identifier].builtin_core {
-                Some(class_value) =>
-                  Value::meta_class(class_value.name() + " metaclass")
-                None => UserMetaClassValue(identifier)
-              },
-            )
-          } else if name == "supertype" {
-            match context.classes[identifier].superclass {
-              Some(superclass) =>
-                EvaluationSucceeded(
-                  match context.classes[superclass].builtin_core {
-                    Some(SystemClass) => Value::system()
-                    Some(class_value) => Value::core_class(class_value)
-                    None => Value::class_value(superclass)
-                  },
-                )
-              None =>
-                EvaluationSucceeded(
-                  Value::core_class(
-                    if context.classes[identifier].inherits_sequence {
-                      SequenceClass
-                    } else {
-                      ObjectClass
-                    },
-                  ),
-                )
-            }
-          } else {
-            evaluation_error(
-              UndefinedMethod,
-              "\{context.classes[identifier].name} does not implement static getter '\{name}'",
-              span,
-            )
-          }
+          read_class_metadata(
+            identifier,
+            name,
+            context.classes[identifier].name + " metaclass",
+            span,
+            context,
+          )
       }
     CoreClassValue(class_value) =>
       if name == "type" {
@@ -10589,7 +10734,7 @@ fn read_property(
       } else {
         evaluation_error(
           UndefinedMethod,
-          "\{context.classes[identifier].name} metaclass does not implement '\{name}'.",
+          "Class does not implement '\{name}'.",
           span,
         )
       }
@@ -10603,7 +10748,7 @@ fn read_property(
       } else {
         evaluation_error(
           UndefinedMethod,
-          "\{meta_name} does not implement getter '\{name}'",
+          "Class does not implement '\{name}'.",
           span,
         )
       }
@@ -10625,7 +10770,7 @@ fn read_property(
       } else {
         evaluation_error(
           UndefinedMethod,
-          "ClassAttributes does not implement getter '\{name}'",
+          "ClassAttributes does not implement '\{name}'.",
           span,
         )
       }
@@ -10655,7 +10800,7 @@ fn read_property(
       } else {
         evaluation_error(
           UndefinedMethod,
-          "Fn does not implement getter '\{name}'",
+          "Fn does not implement '\{name}'.",
           span,
         )
       }
@@ -10745,10 +10890,7 @@ fn read_property(
                 context.lists[identifier].items.length().to_double(),
               ),
             )
-          "toString" =>
-            EvaluationSucceeded(
-              Value::string(runtime_value_to_text(receiver, context, 0)),
-            )
+          "toString" => synchronous_display_value(receiver, span, context, [])
           "type" => EvaluationSucceeded(Value::core_class(ListClass))
           _ => read_sequence_property(receiver, name, span, context)
         }
@@ -10764,10 +10906,7 @@ fn read_property(
                 context.maps[identifier].entries.length().to_double(),
               ),
             )
-          "toString" =>
-            EvaluationSucceeded(
-              Value::string(runtime_value_to_text(receiver, context, 0)),
-            )
+          "toString" => synchronous_display_value(receiver, span, context, [])
           "keys" =>
             EvaluationSucceeded(
               context.new_sequence_kind(
@@ -10812,7 +10951,7 @@ fn read_property(
           _ =>
             evaluation_error(
               UndefinedMethod,
-              "Fiber does not implement getter '\{name}'",
+              "Fiber does not implement '\{name}'.",
               span,
             )
         }
@@ -10825,15 +10964,12 @@ fn read_property(
         match name {
           "key" => EvaluationSucceeded(entry.key)
           "value" => EvaluationSucceeded(entry.value)
-          "toString" =>
-            EvaluationSucceeded(
-              Value::string(runtime_value_to_text(receiver, context, 0)),
-            )
+          "toString" => synchronous_display_value(receiver, span, context, [])
           "type" => EvaluationSucceeded(Value::core_class(MapEntryClass))
           _ =>
             evaluation_error(
               UndefinedMethod,
-              "MapEntry does not implement getter '\{name}'",
+              "MapEntry does not implement '\{name}'.",
               span,
             )
         }
@@ -10856,7 +10992,7 @@ fn read_property(
       } else {
         evaluation_error(
           UndefinedMethod,
-          "System does not implement static getter '\{name}'",
+          "System metaclass does not implement '\{name}'.",
           span,
         )
       }

@@ -41,7 +41,7 @@ and host-module sources use those same Wren grammar rules.
 The `core-sequence-helpers`, `method-body-semantics`, `string-errors`,
 `core-helper-inheritance`, `class-metaclass-identity`, `super-core-dispatch`,
 `core-internal-methods`, `class-layout-validation`, `number-text-parsing`,
-and `number-format`
+`number-format`, `core-errors`, and `sequence-join-semantics`
 fixtures are also embedded as cross-backend MoonBit tests. The fixture-data
 gate compares their inputs and outputs while ignoring MoonBit formatting.
 
@@ -51,6 +51,14 @@ Foreign class declarations can exist without an allocator; allocation remains a
 host-bound operation. Class creation rejects inheritance from foreign classes,
 foreign subclasses of classes with fields, and more than 255 inherited slots.
 Static super starts at Class, rather than at a parent's static methods.
+
+The core-error fixture compares 123 observations directly, including argument
+labels, missing signatures, numeric special values and join validation order.
+Join and collection formatting retain arbitrary bytes in both the program and
+expression APIs. A separator is evaluated as a String operand only when the
+second element is reached, before that element's toString callback executes.
+Formatting and comparator continuations also retain their positions across
+suspension.
 
 The systematic gate executes identical Wren programs in MoonWren and an
 independent host compiled against the pinned official VM. Results use numeric

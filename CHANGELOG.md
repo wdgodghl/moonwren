@@ -29,6 +29,10 @@
   System subclassing, core internal methods, and suspended sorting helpers;
 - validate foreign superclasses and inherited field limits, allow unallocated
   foreign declarations, and resolve static super against Class;
+- match capturable core argument and dispatch errors, preserve raw bytes in
+  collection formatting and join, and defer separators until they are used;
+- retain Wren's NaN and signed-zero choices in min/max and accept reversed
+  clamp bounds using the original conditional order;
 - compare systematic Unicode and arbitrary-byte cases against the pinned VM,
   report allocator-dependent upstream results separately, and gate native,
   browser, SDK archive, and installed-package regressions.
