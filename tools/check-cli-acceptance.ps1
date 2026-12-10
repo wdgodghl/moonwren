@@ -82,6 +82,18 @@ System.print(values[original])
 Invoke-CliCase -Name "Unicode trim and original Map key" `
   -Arguments @("--eval", $unicodeSource) `
   -ExpectedExitCode 0 -ExpectedStdout "你好`n42"
+$anySource = @'
+System.print([null].any { |x| x })
+System.print([false, null].any { |x| x } == null)
+System.print([].any(42))
+var worker = Fiber.new { [false, null].any { |x| Fiber.yield(x) } }
+System.print(worker.call())
+System.print(worker.call(false))
+System.print(worker.call(null))
+'@
+Invoke-CliCase -Name "Sequence.any callback values and Fiber resume" `
+  -Arguments @("--eval", $anySource) `
+  -ExpectedExitCode 0 -ExpectedStdout "null`ntrue`nfalse`nfalse`nnull`nnull"
 Invoke-CliCase -Name "relative module imports" `
   -Arguments @((Join-Path $root "examples/modules/main.wren")) `
   -ExpectedExitCode 0 -ExpectedStdout "hello from an imported module`n42"
@@ -98,5 +110,5 @@ if (Test-Path -LiteralPath $missing) {
 Invoke-CliCase -Name "missing entry file" -Arguments @($missing) `
   -ExpectedExitCode 66 -StdoutContains "cannot read source file:"
 
-Write-Host "CLI acceptance gate passed with seven real process cases."
+Write-Host "CLI acceptance gate passed with eight real process cases."
 

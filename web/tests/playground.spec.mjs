@@ -48,6 +48,18 @@ System.print(values[original])`);
   await expect(page.locator("#output")).toHaveText("你好\ntrue\ntrue\n42\n=> 42");
 });
 
+test("preserves any callback values before and after Fiber suspension", async ({ page }) => {
+  await page.locator("#source").fill(`System.print([null].any { |x| x })
+System.print([false, null].any { |x| x } == null)
+System.print([].any(42))
+var worker = Fiber.new { [false, null].any { |x| Fiber.yield(x) } }
+System.print(worker.call())
+System.print(worker.call(false))
+System.print(worker.call(null))`);
+  await page.locator("#run").click();
+  await expect(page.locator("#output")).toHaveText("null\ntrue\nfalse\nfalse\nnull\nnull\n=> null");
+});
+
 test("preserves shared source and resets the playground", async ({ page }) => {
   const shared = "System.print(6 * 7)";
   await page.locator("#source").fill(shared);

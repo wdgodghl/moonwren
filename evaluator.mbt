@@ -5621,7 +5621,7 @@ fn resume_fiber_sequence_callback(
           iterator,
           function_identifier,
           name,
-          if name == "all" || name == "reduce" {
+          if name == "all" || name == "any" || name == "reduce" {
             result
           } else {
             aggregate
@@ -5759,7 +5759,7 @@ fn execute_fiber_sequence_operation(
               (operation == "any" && value.is_truthy()) {
               return FiberExpressionReady(Literal(value, span))
             }
-            if operation == "all" || operation == "reduce" {
+            if operation == "all" || operation == "any" || operation == "reduce" {
               result = value
             }
             if operation == "count" && value.is_truthy() {
@@ -8850,7 +8850,7 @@ fn invoke_sequence_operation(
             if name == "any" && result.is_truthy() {
               return EvaluationSucceeded(result)
             }
-            if name == "all" {
+            if name == "all" || name == "any" {
               aggregate = result
             }
             if name == "count" && result.is_truthy() {

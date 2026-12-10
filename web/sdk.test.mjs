@@ -21,4 +21,14 @@ System.print(values[original])
 `);
 assert.equal(unicode.ok, true);
 assert.deepEqual(unicode.output, ["[228, 189, 160, 229, 165, 189]", "true", "true", "42"]);
+const anyResults = evaluate(`System.print([null].any { |x| x })
+System.print([false, null].any { |x| x } == null)
+System.print([].any(42))
+var worker = Fiber.new { [false, null].any { |x| Fiber.yield(x) } }
+System.print(worker.call())
+System.print(worker.call(false))
+System.print(worker.call(null))
+`);
+assert.equal(anyResults.ok, true);
+assert.deepEqual(anyResults.output, ["null", "true", "false", "false", "null", "null"]);
 console.log("MoonWren browser/Node SDK smoke tests passed");

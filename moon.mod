@@ -11,7 +11,7 @@
 
 name = "wdgodghl/moonwren"
 
-version = "0.10.3"
+version = "0.10.4"
 
 readme = "README.md"
 

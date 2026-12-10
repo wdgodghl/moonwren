@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 0.10.4 - 2026-12-11
+
+- preserve the original last falsey callback result in Sequence.any, including
+  null, in direct execution and both Fiber continuation paths;
+- keep empty sequences returning false and short-circuit at the first truthy
+  callback result without converting the returned value to a Boolean;
+- compare frozen Wren 0.4.0 results across all four backends, exercise every
+  false/null input up to length five, and verify suspension in callbacks,
+  lazy mappings and iterator protocols;
+- gate the same behavior in the native CLI, browser, SDK and installed package.
+
 ## 0.10.3 - 2026-12-05
 
 - match Unicode code points in all three String trim overloads, preserving

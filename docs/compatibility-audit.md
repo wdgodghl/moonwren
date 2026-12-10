@@ -89,6 +89,20 @@ as reference passes. MoonWren still executes their byte searches and is checked
 independently against raw-byte search results. This does not remove invalid
 bytes or String search from the implementation target.
 
+## Sequence.any callback values
+
+Sequence.any returns the first truthy callback value, or the last falsey
+callback value when none is truthy. Only an empty source defaults to false.
+The direct evaluator and both Fiber callback continuation paths retain those
+values, including null and object identity, without Boolean coercion.
+
+The sequence-any-results fixture records the pinned official VM's output and
+is embedded in the four-backend regression tests. Expression and program API
+tests also exercise every false/null input of lengths one through five.
+Further checks cover short-circuit effects, repeated callback suspension,
+yielding lazy mappings and yielding iterate/iteratorValue methods. Native CLI,
+browser and actual SDK archives run matching release regressions.
+
 ## Numeric reference configuration
 
 Numeric conversion is checked bit for bit, including signed zero, against a
