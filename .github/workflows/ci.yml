@@ -160,6 +160,20 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - name: Expose unzip for the Windows toolchain installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $unzip = Join-Path $env:ProgramFiles 'Git/usr/bin/unzip.exe'
+          if (-not (Test-Path -LiteralPath $unzip)) {
+            throw 'Git for Windows unzip was not found.'
+          }
+          $shimDirectory = Join-Path $env:RUNNER_TEMP 'moonwren-toolchain-bin'
+          New-Item -ItemType Directory -Path $shimDirectory -Force | Out-Null
+          # Expose only unzip, keeping Git's link.exe away from the native linker.
+          $shim = "@echo off`r`n`"$unzip`" %*`r`n"
+          Set-Content -LiteralPath (Join-Path $shimDirectory 'unzip.cmd') -Value $shim -Encoding ascii
+          $shimDirectory | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
       - uses: hustcer/setup-moonbit@v1
         with:
           version: 1.0.0-rc1+3c0520448
