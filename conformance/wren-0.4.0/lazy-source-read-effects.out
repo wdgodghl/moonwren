@@ -1,0 +1,137 @@
+plain
+[2, 3]
+5
+[read 0:1, map 1, read 1:2, map 2, read 1:3, map 2, read 2:4, map 3, read 2:5, map 3]
+source yields
+source 0:1
+resume source 0:1
+source 1:2
+resume source 1:2
+source 1:3
+resume source 1:3
+source 2:4
+resume source 2:4
+source 2:5
+resume source 2:5
+[2, 3]
+5
+[read 0:1, map 1, read 1:2, map 2, read 1:3, map 2, read 2:4, map 3, read 2:5, map 3]
+source and mapper yield
+source 0:1
+resume source 0:1
+map 1
+resume map 1
+source 1:2
+resume source 1:2
+map 2
+resume map 2
+source 1:3
+resume source 1:3
+map 2
+resume map 2
+source 2:4
+resume source 2:4
+map 3
+resume map 3
+source 2:5
+resume source 2:5
+map 3
+resume map 3
+[2, 3]
+5
+[read 0:1, map 1, read 1:2, map 2, read 1:3, map 2, read 2:4, map 3, read 2:5, map 3]
+changing values
+[4, 7]
+5
+[read 0:1, map 1, read 1:2, map 3, read 1:3, map 4, read 2:4, map 6, read 2:5, map 7]
+changing values with suspension
+source 0:1
+resume source 0:1
+map 1
+resume map 1
+source 1:2
+resume source 1:2
+map 3
+resume map 3
+source 1:3
+resume source 1:3
+map 4
+resume map 4
+source 2:4
+resume source 2:4
+map 6
+resume map 6
+source 2:5
+resume source 2:5
+map 7
+resume map 7
+[4, 7]
+5
+[read 0:1, map 1, read 1:2, map 3, read 1:3, map 4, read 2:4, map 6, read 2:5, map 7]
+two maps
+Null does not implement 'toList'.
+0
+[]
+two filters
+Null does not implement 'toList'.
+0
+[]
+filter then skip and take
+Null does not implement 'toList'.
+0
+[]
+skip then filter and take
+Null does not implement 'toList'.
+0
+[]
+rejected values
+Null does not implement 'toList'.
+0
+[]
+second read fails
+source 0:1
+resume source 0:1
+map 1
+resume map 1
+source 1:2
+resume source 1:2
+map 2
+resume map 2
+source 1:3
+resume source 1:3
+repeat 1
+3
+[read 0:1, map 1, read 1:2, map 2, read 1:3]
+repeated explicit values
+source 0:1
+resume source 0:1
+source 1:2
+resume source 1:2
+source 1:3
+resume source 1:3
+source 1:4
+resume source 1:4
+[4, 5]
+4
+[read 0:1, read 1:2, read 1:3, read 1:4]
+position checks
+false
+true
+true
+0
+other consumers
+2
+5
+2,3
+10
+5
+15
+resume values
+input 0
+input 0
+input 1
+input 1
+input 2
+input 2
+[10, 11, 12]
+6

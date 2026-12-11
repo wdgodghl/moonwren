@@ -103,6 +103,27 @@ Further checks cover short-circuit effects, repeated callback suspension,
 yielding lazy mappings and yielding iterate/iteratorValue methods. Native CLI,
 browser and actual SDK archives run matching release regressions.
 
+## Independent lazy source reads
+
+MapSequence.iteratorValue delegates to its source on every invocation and then
+calls the mapper. WhereSequence reads while filtering and delegates again when
+the consumer requests an accepted value. These are independent protocol calls:
+caching the first source value can suppress counters, exceptions, Fiber yields
+and changes in the returned data even when an example's final list is unchanged.
+
+The Fiber evaluator follows that delegation through the existing suspended
+source-read and mapper continuations. Resuming an in-flight call does not start
+another read; requesting another value does. Position-only operations still
+advance without invoking iteratorValue or the mapper unnecessarily.
+
+The lazy-source-read-effects fixture captures the pinned Wren VM's complete
+output for plain and nested views, changing source values, repeated source and
+mapper yields, resumed input, repeated explicit reads and a repeated-read error.
+It also checks rejected values, position-only operations, count, join and reduce.
+Four-backend tests and the expression API cover the same value semantics. CLI,
+SDK archives and installed-package gates execute the frozen fixture; browser
+acceptance checks the repeated source calls and yields through the playground.
+
 ## Numeric reference configuration
 
 Numeric conversion is checked bit for bit, including signed zero, against a

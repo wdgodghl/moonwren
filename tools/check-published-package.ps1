@@ -93,24 +93,44 @@ fn main {
     }
   }
   vm.close()
+  let lazy_source =
+__LAZY_SOURCE__
+  let lazy_expected = __LAZY_EXPECTED__
+  match @moonwren.run(lazy_source) {
+    @moonwren.ProgramCompleted(_, output) => {
+      if output != lazy_expected { abort("lazy source read or Fiber trace mismatch") }
+    }
+    @moonwren.ProgramFailed(issues, _) => abort(issues[0].message)
+  }
+  println("lazy: source reads preserved")
 }
 '@
+    $lazyFixture = Join-Path $projectRoot "conformance/wren-0.4.0/lazy-source-read-effects.wren"
+    $lazySource = [IO.File]::ReadAllText($lazyFixture).Replace("`r`n", "`n").TrimEnd("`n")
+    $lazyLines = ($lazySource.Split("`n") | ForEach-Object { "    #|$_" }) -join "`n"
+    $lazyOutput = [IO.File]::ReadAllText([IO.Path]::ChangeExtension($lazyFixture, ".out")).Replace("`r`n", "`n").TrimEnd("`n")
+    $lazyExpected = ConvertTo-Json -InputObject @($lazyOutput.Split("`n")) -Compress
+    $program = $program.Replace("__LAZY_SOURCE__", $lazyLines).Replace("__LAZY_EXPECTED__", $lazyExpected)
     [IO.File]::WriteAllText((Join-Path $consumer "cmd/main/moon.pkg"), $packageManifest, [Text.UTF8Encoding]::new($false))
     [IO.File]::WriteAllText((Join-Path $consumer "cmd/main/main.mbt"), $program, [Text.UTF8Encoding]::new($false))
 
     Invoke-Checked "Check the consumer against the registry package" { moon check --target all --deny-warn }
-    Write-Host "== Run the documented consumer path =="
-    $actual = (& moon run cmd/main 2>&1 | Out-String).Replace("`r`n", "`n").Trim()
-    if ($LASTEXITCODE -ne 0) { throw "Consumer run failed:`n$actual" }
+    Invoke-Checked "Build the registry consumer on all targets" { moon build --target all }
     $expected = @"
 library:42
 unicode:42
 diagnostic:expected variable name
 vm:41
 vm:42
+lazy: source reads preserved
 "@.Replace("`r`n", "`n").Trim()
-    if ($actual -cne $expected) {
-      throw "Consumer output mismatch.`nEXPECTED:`n$expected`nACTUAL:`n$actual"
+    foreach ($target in @("wasm", "wasm-gc", "js", "native")) {
+      Write-Host "== Run the registry consumer on $target =="
+      $actual = (& moon run --target $target cmd/main 2>&1 | Out-String).Replace("`r`n", "`n").Trim()
+      if ($LASTEXITCODE -ne 0) { throw "Consumer run on $target failed:`n$actual" }
+      if ($actual -cne $expected) {
+        throw "Consumer output on $target mismatch.`nEXPECTED:`n$expected`nACTUAL:`n$actual"
+      }
     }
   } finally {
     Pop-Location

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.10.5 - 2026-12-11
+
+- read a mapped sequence's underlying iteratorValue anew for every requested
+  value, preserving side effects, changing values and repeated-read failures;
+- retain each in-flight source read and mapper call across Fiber suspension,
+  including nested maps, filters, skip/take views and explicit repeated reads;
+- compare the complete call and yield trace against Wren 0.4.0 on all four
+  backends and gate the native CLI, browser, SDK archive and installed package.
+
 ## 0.10.4 - 2026-12-11
 
 - preserve the original last falsey callback result in Sequence.any, including

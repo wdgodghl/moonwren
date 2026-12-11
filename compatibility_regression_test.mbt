@@ -878,3 +878,150 @@ test "Wren 0.4.0 frozen sequence-any-results output" {
     "value", "iterate", "null", "first", "second", "first", "second", "null", "true",
   ])
 }
+
+///|
+test "Wren 0.4.0 frozen lazy-source-read-effects output" {
+  let source =
+    #|class Probe is Sequence {
+    #|  construct new(events, changing, yielding, failOnRepeat) {
+    #|    _events = events
+    #|    _changing = changing
+    #|    _yielding = yielding
+    #|    _failOnRepeat = failOnRepeat
+    #|    _reads = 0
+    #|    _previous = null
+    #|  }
+    #|  reads { _reads }
+    #|  iterate(cursor) { cursor == null ? 0 : (cursor < 2 ? cursor + 1 : false) }
+    #|  iteratorValue(cursor) {
+    #|    _reads = _reads + 1
+    #|    var read = _reads
+    #|    _events.add("read %(cursor):%(read)")
+    #|    if (_yielding) {
+    #|      Fiber.yield("source %(cursor):%(read)")
+    #|      Fiber.yield("resume source %(cursor):%(read)")
+    #|    }
+    #|    if (_failOnRepeat && _previous == cursor) Fiber.abort("repeat %(cursor)")
+    #|    _previous = cursor
+    #|    return _changing ? cursor + read : cursor + 1
+    #|  }
+    #|}
+    #|
+    #|var run = Fn.new { |label, pipeline, changing, yielding, mapYielding, failOnRepeat|
+    #|  System.print(label)
+    #|  var events = []
+    #|  var source = Probe.new(events, changing, yielding, failOnRepeat)
+    #|  var worker = Fiber.new {
+    #|    var mapped = source.map { |value|
+    #|      events.add("map %(value)")
+    #|      if (mapYielding) {
+    #|        Fiber.yield("map %(value)")
+    #|        Fiber.yield("resume map %(value)")
+    #|      }
+    #|      return value
+    #|    }
+    #|    return pipeline.call(mapped).toList
+    #|  }
+    #|  while (!worker.isDone) System.print(worker.try())
+    #|  System.print(source.reads)
+    #|  System.print(events)
+    #|}
+    #|var filter = Fn.new { |values| values.where { |x| x > 1 } }
+    #|run.call("plain", filter, false, false, false, false)
+    #|run.call("source yields", filter, false, true, false, false)
+    #|run.call("source and mapper yield", filter, false, true, true, false)
+    #|run.call("changing values", filter, true, false, false, false)
+    #|run.call("changing values with suspension", filter, true, true, true, false)
+    #|run.call("two maps", Fn.new { |values|
+    #|  values.map { |x| x }.where { |x| x > 1 }
+    #|}, false, true, true, false)
+    #|run.call("two filters", Fn.new { |values|
+    #|  values.where { |x| x > 0 }.where { |x| x > 1 }
+    #|}, false, true, true, false)
+    #|run.call("filter then skip and take", Fn.new { |values|
+    #|  values.where { |x| x > 1 }.skip(0).take(2)
+    #|}, false, true, true, false)
+    #|run.call("skip then filter and take", Fn.new { |values|
+    #|  values.skip(1).where { |x| x > 1 }.take(2)
+    #|}, false, true, true, false)
+    #|run.call("rejected values", Fn.new { |values|
+    #|  values.where { |x| false }
+    #|}, false, true, true, false)
+    #|run.call("second read fails", filter, false, true, true, true)
+    #|
+    #|var events = []
+    #|var source = Probe.new(events, true, true, false)
+    #|var worker = Fiber.new {
+    #|  var selected = source.map { |x| x }.where { |x| x > 1 }
+    #|  var cursor = selected.iterate(null)
+    #|  var first = selected.iteratorValue(cursor)
+    #|  var second = selected.iteratorValue(cursor)
+    #|  return [first, second]
+    #|}
+    #|System.print("repeated explicit values")
+    #|while (!worker.isDone) System.print(worker.call())
+    #|System.print(source.reads)
+    #|System.print(events)
+    #|
+    #|source = Probe.new([], false, false, false)
+    #|var positioned = source.map { |x| Fiber.abort("position must not map") }
+    #|System.print("position checks")
+    #|System.print(positioned.skip(1).take(1).isEmpty)
+    #|System.print(positioned.skip(3).isEmpty)
+    #|System.print(positioned.take(0).isEmpty)
+    #|System.print(source.reads)
+    #|
+    #|source = Probe.new([], false, false, false)
+    #|var all = source.map { |x| x }.where { |x| x > 1 }
+    #|System.print("other consumers")
+    #|System.print(all.count)
+    #|System.print(source.reads)
+    #|System.print(all.join(","))
+    #|System.print(source.reads)
+    #|System.print(all.reduce(0) { |a, b| a + b })
+    #|System.print(source.reads)
+    #|
+    #|class Resumed is Sequence {
+    #|  construct new() { _reads = 0 }
+    #|  reads { _reads }
+    #|  iterate(cursor) { cursor == null ? 0 : (cursor < 2 ? cursor + 1 : false) }
+    #|  iteratorValue(cursor) {
+    #|    _reads = _reads + 1
+    #|    var input = Fiber.yield("input %(cursor)")
+    #|    return cursor + input
+    #|  }
+    #|}
+    #|var resumed = Resumed.new()
+    #|worker = Fiber.new { resumed.map { |x| x }.where { |x| x > 1 }.toList }
+    #|System.print("resume values")
+    #|while (!worker.isDone) System.print(worker.call(10))
+    #|System.print(resumed.reads)
+  expect_compatibility_regression(source, [
+    "plain", "[2, 3]", "5", "[read 0:1, map 1, read 1:2, map 2, read 1:3, map 2, read 2:4, map 3, read 2:5, map 3]",
+    "source yields", "source 0:1", "resume source 0:1", "source 1:2", "resume source 1:2",
+    "source 1:3", "resume source 1:3", "source 2:4", "resume source 2:4", "source 2:5",
+    "resume source 2:5", "[2, 3]", "5", "[read 0:1, map 1, read 1:2, map 2, read 1:3, map 2, read 2:4, map 3, read 2:5, map 3]",
+    "source and mapper yield", "source 0:1", "resume source 0:1", "map 1", "resume map 1",
+    "source 1:2", "resume source 1:2", "map 2", "resume map 2", "source 1:3", "resume source 1:3",
+    "map 2", "resume map 2", "source 2:4", "resume source 2:4", "map 3", "resume map 3",
+    "source 2:5", "resume source 2:5", "map 3", "resume map 3", "[2, 3]", "5", "[read 0:1, map 1, read 1:2, map 2, read 1:3, map 2, read 2:4, map 3, read 2:5, map 3]",
+    "changing values", "[4, 7]", "5", "[read 0:1, map 1, read 1:2, map 3, read 1:3, map 4, read 2:4, map 6, read 2:5, map 7]",
+    "changing values with suspension", "source 0:1", "resume source 0:1", "map 1",
+    "resume map 1", "source 1:2", "resume source 1:2", "map 3", "resume map 3", "source 1:3",
+    "resume source 1:3", "map 4", "resume map 4", "source 2:4", "resume source 2:4",
+    "map 6", "resume map 6", "source 2:5", "resume source 2:5", "map 7", "resume map 7",
+    "[4, 7]", "5", "[read 0:1, map 1, read 1:2, map 3, read 1:3, map 4, read 2:4, map 6, read 2:5, map 7]",
+    "two maps", "Null does not implement 'toList'.", "0", "[]", "two filters", "Null does not implement 'toList'.",
+    "0", "[]", "filter then skip and take", "Null does not implement 'toList'.",
+    "0", "[]", "skip then filter and take", "Null does not implement 'toList'.",
+    "0", "[]", "rejected values", "Null does not implement 'toList'.", "0", "[]",
+    "second read fails", "source 0:1", "resume source 0:1", "map 1", "resume map 1",
+    "source 1:2", "resume source 1:2", "map 2", "resume map 2", "source 1:3", "resume source 1:3",
+    "repeat 1", "3", "[read 0:1, map 1, read 1:2, map 2, read 1:3]", "repeated explicit values",
+    "source 0:1", "resume source 0:1", "source 1:2", "resume source 1:2", "source 1:3",
+    "resume source 1:3", "source 1:4", "resume source 1:4", "[4, 5]", "4", "[read 0:1, read 1:2, read 1:3, read 1:4]",
+    "position checks", "false", "true", "true", "0", "other consumers", "2", "5",
+    "2,3", "10", "5", "15", "resume values", "input 0", "input 0", "input 1", "input 1",
+    "input 2", "input 2", "[10, 11, 12]", "6",
+  ])
+}

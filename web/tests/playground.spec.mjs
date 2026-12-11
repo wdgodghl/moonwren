@@ -60,6 +60,25 @@ System.print(worker.call(null))`);
   await expect(page.locator("#output")).toHaveText("null\ntrue\nfalse\nfalse\nnull\nnull\n=> null");
 });
 
+test("repeats underlying lazy source reads and their Fiber yields", async ({ page }) => {
+  await page.locator("#source").fill(`class Probe is Sequence {
+  construct new() { _reads = 0 }
+  reads { _reads }
+  iterate(cursor) { cursor == null ? 0 : (cursor < 2 ? cursor + 1 : false) }
+  iteratorValue(cursor) {
+    _reads = _reads + 1
+    Fiber.yield(cursor)
+    return cursor + 1
+  }
+}
+var source = Probe.new()
+var worker = Fiber.new { source.map { |x| x }.where { |x| x > 1 }.toList }
+while (!worker.isDone) System.print(worker.call())
+System.print(source.reads)`);
+  await page.locator("#run").click();
+  await expect(page.locator("#output")).toHaveText("0\n1\n1\n2\n2\n[2, 3]\n5\n=> 5");
+});
+
 test("preserves shared source and resets the playground", async ({ page }) => {
   const shared = "System.print(6 * 7)";
   await page.locator("#source").fill(shared);

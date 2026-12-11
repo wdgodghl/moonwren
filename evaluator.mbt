@@ -134,7 +134,6 @@ priv struct RuntimeSequence {
 priv struct RuntimeIterator {
   sequence_identifier : Int32
   mut source_iterator : Value
-  mut source_current : Value
   mut current : Value
   mut yielded : Int32
   mut skipped : Int32
@@ -4311,7 +4310,6 @@ fn continue_fiber_map_source(
       })
     FiberIteratorAdvanced(next, value) => {
       context.iterators[iterator_identifier].source_iterator = next
-      context.iterators[iterator_identifier].source_current = value
       let call_identifier = context.new_function_fiber(
         function_identifier,
         [value],
@@ -4325,29 +4323,6 @@ fn continue_fiber_map_source(
         context,
       )
     }
-  }
-}
-
-///|
-fn continue_fiber_iterator_value_callback(
-  call_identifier : Int32,
-  input : Value,
-  iterator : Value,
-  span : SourceSpan,
-  context : RuntimeContext,
-) -> FiberIteratorStep {
-  match resume_runtime_fiber(call_identifier, input, span, context) {
-    EvaluationFailed(issue) => FiberIteratorFailed(issue)
-    EvaluationSucceeded(value) =>
-      if context.fibers[call_identifier].state == 2 {
-        FiberIteratorYielded(value, fn(resumed) {
-          continue_fiber_iterator_value_callback(
-            call_identifier, resumed, iterator, span, context,
-          )
-        })
-      } else {
-        FiberIteratorAdvanced(iterator, value)
-      }
   }
 }
 
@@ -4379,20 +4354,24 @@ fn read_fiber_iterator_value(
         let state = context.iterators[iterator_identifier]
         if state.sequence_identifier == sequence_identifier {
           match context.sequences[sequence_identifier].kind {
-            SequenceMap(_, function_identifier) => {
-              let call_identifier = context.new_function_fiber(
-                function_identifier,
-                [state.source_current],
-                context.current_fiber,
-              )
-              return continue_fiber_iterator_value_callback(
-                call_identifier,
-                Value::null(),
-                iterator,
+            SequenceMap(source, function_identifier) =>
+              return continue_fiber_protocol_call(
+                prepare_fiber_mapped_value(
+                  read_fiber_iterator_value(
+                    source,
+                    state.source_iterator,
+                    span,
+                    context,
+                  ),
+                  function_identifier,
+                  span,
+                  context,
+                ),
+                iterable,
+                Some(iterator),
                 span,
                 context,
               )
-            }
             SequenceWhere(source, _)
             | SequenceSkip(source, _)
             | SequenceTake(source, _) =>
@@ -4912,7 +4891,6 @@ fn advance_fiber_iterable(
             context.iterators.push({
               sequence_identifier,
               source_iterator: Value::null(),
-              source_current: Value::null(),
               current: Value::null(),
               yielded: 0,
               skipped: 0,
@@ -9177,7 +9155,6 @@ fn invoke_sequence_method(
       context.iterators.push({
         sequence_identifier: identifier,
         source_iterator: Value::null(),
-        source_current: Value::null(),
         current: Value::null(),
         yielded: 0,
         skipped: 0,
@@ -12281,7 +12258,6 @@ fn mark_iterator(
   let iterator = context.iterators[identifier]
   mark_sequence(iterator.sequence_identifier, context, marks)
   mark_runtime_value(iterator.source_iterator, context, marks)
-  mark_runtime_value(iterator.source_current, context, marks)
   mark_runtime_value(iterator.current, context, marks)
 }
 
@@ -12537,7 +12513,6 @@ fn collect_runtime_garbage(
       context.iterators[identifier] = {
         sequence_identifier: -1,
         source_iterator: Value::null(),
-        source_current: Value::null(),
         current: Value::null(),
         yielded: 0,
         skipped: 0,

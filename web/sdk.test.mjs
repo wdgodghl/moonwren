@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { MoonWren, evaluate, runText, version } from "./sdk.mjs";
 
 assert.match(version, /^0\./);
@@ -31,4 +32,10 @@ System.print(worker.call(null))
 `);
 assert.equal(anyResults.ok, true);
 assert.deepEqual(anyResults.output, ["null", "true", "false", "false", "null", "null"]);
+const lazySource = readFileSync(new URL("../conformance/wren-0.4.0/lazy-source-read-effects.wren", import.meta.url), "utf8");
+const lazyExpected = readFileSync(new URL("../conformance/wren-0.4.0/lazy-source-read-effects.out", import.meta.url), "utf8")
+  .replaceAll("\r\n", "\n").trimEnd().split("\n");
+const lazyResult = evaluate(lazySource, { maxSteps: 1_000_000 });
+assert.equal(lazyResult.ok, true);
+assert.deepEqual(lazyResult.output, lazyExpected);
 console.log("MoonWren browser/Node SDK smoke tests passed");

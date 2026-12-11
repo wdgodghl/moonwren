@@ -94,6 +94,11 @@ System.print(worker.call(null))
 Invoke-CliCase -Name "Sequence.any callback values and Fiber resume" `
   -Arguments @("--eval", $anySource) `
   -ExpectedExitCode 0 -ExpectedStdout "null`ntrue`nfalse`nfalse`nnull`nnull"
+$lazyFixture = Join-Path $root "conformance/wren-0.4.0/lazy-source-read-effects.wren"
+$lazyExpected = [IO.File]::ReadAllText([IO.Path]::ChangeExtension($lazyFixture, ".out"))
+$lazyExpected = $lazyExpected.Replace("`r`n", "`n").TrimEnd("`n")
+Invoke-CliCase -Name "lazy source reads and repeated Fiber suspension" `
+  -Arguments @($lazyFixture) -ExpectedExitCode 0 -ExpectedStdout $lazyExpected
 Invoke-CliCase -Name "relative module imports" `
   -Arguments @((Join-Path $root "examples/modules/main.wren")) `
   -ExpectedExitCode 0 -ExpectedStdout "hello from an imported module`n42"
@@ -110,5 +115,5 @@ if (Test-Path -LiteralPath $missing) {
 Invoke-CliCase -Name "missing entry file" -Arguments @($missing) `
   -ExpectedExitCode 66 -StdoutContains "cannot read source file:"
 
-Write-Host "CLI acceptance gate passed with eight real process cases."
+Write-Host "CLI acceptance gate passed with nine real process cases."
 

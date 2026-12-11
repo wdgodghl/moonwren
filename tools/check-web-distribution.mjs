@@ -70,6 +70,12 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const anyResults = api.evaluate('System.print([null].any { |x| x })\nSystem.print([].any(42))\nvar worker = Fiber.new { [false, null].any { |x| Fiber.yield(x) } }\nSystem.print(worker.call())\nSystem.print(worker.call(false))\nSystem.print(worker.call(null))');
     assert.equal(anyResults.ok, true);
     assert.deepEqual(anyResults.output, ["null", "false", "false", "null", "null"]);
+    const lazySource = readFileSync(resolve(root, "conformance/wren-0.4.0/lazy-source-read-effects.wren"), "utf8");
+    const lazyExpected = readFileSync(resolve(root, "conformance/wren-0.4.0/lazy-source-read-effects.out"), "utf8")
+      .replaceAll("\r\n", "\n").trimEnd().split("\n");
+    const lazyResult = api.evaluate(lazySource, { maxSteps: 1_000_000 });
+    assert.equal(lazyResult.ok, true);
+    assert.deepEqual(lazyResult.output, lazyExpected);
   }
   console.log(`${source ? "Source package" : sdk ? "SDK archive" : "Web distribution"} complete-license verification passed.`);
 }
