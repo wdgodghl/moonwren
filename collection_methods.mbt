@@ -682,23 +682,59 @@ fn bytes_have_suffix(source : Array[Int32], suffix : Array[Int32]) -> Bool {
 }
 
 ///|
+fn string_range_bytes(
+  bytes : Array[Int32],
+  start : Int32,
+  count : Int32,
+  step : Int32,
+) -> Array[Int32] {
+  let mut index = start
+  let result : Array[Int32] = []
+  let mut remaining = count
+  // Wren sizes a range by leading bytes, then packs successfully decoded
+  // characters at the front. Never expose uninitialized storage at the end.
+  let mut size = 0
+  while remaining > 0 {
+    let first = bytes[index]
+    size += if is_continuation_byte(first) {
+      0
+    } else if first >= 0xf0 && first <= 0xf7 {
+      4
+    } else if first >= 0xe0 && first <= 0xef {
+      3
+    } else if first >= 0xc0 && first <= 0xdf {
+      2
+    } else {
+      1
+    }
+    let code_point = wren_code_point_at(bytes, index)
+    if code_point > 0x10ffff {
+      // A complete four-byte sequence can exceed the scalar range. It still
+      // occupies four bytes in a range, unlike a truncated sequence.
+      for offset = 0; offset < 4; offset = offset + 1 {
+        result.push(bytes[index + offset])
+      }
+    } else if code_point >= 0 {
+      for byte in string_bytes_from_code_point(code_point) {
+        result.push(byte)
+      }
+    }
+    index = index + step
+    remaining = remaining - 1
+  }
+  while result.length() < size {
+    result.push(0)
+  }
+  result
+}
+
+///|
 fn string_slice_bytes(
   source : Array[Int32],
   start : Int32,
   end : Int32,
 ) -> Array[Int32] {
-  let result : Array[Int32] = []
-  for index = start; index < end; index = index + 1 {
-    let code_point = wren_code_point_at(source, index)
-    if code_point >= 0 {
-      for byte in string_bytes_from_code_point(code_point) {
-        result.push(byte)
-      }
-    } else if !is_continuation_byte(source[index]) {
-      result.push(source[index])
-    }
-  }
-  result
+  string_range_bytes(source, start, end - start, 1)
 }
 
 ///|

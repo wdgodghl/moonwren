@@ -81,8 +81,8 @@ nor used to exclude an entire language feature. Allocator-dependent output for
 valid UTF-8, or outside the known allocating String operations, fails the gate.
 For ranges MoonWren preserves the allocated length and packs decoded characters
 at the front. Unwritten trailing bytes are initialized to zero. The gate checks
-these slices separately against a zero-filled official allocator and reports
-them as `zeroFilledSlices`. Raw storage, byte lookup and equality are unchanged.
+all allocation-dependent operations separately against a zero-filled official allocator and reports
+them as `zeroFilledObservations`. Raw storage, byte lookup and equality are unchanged.
 
 The reference search kernel also allocates 255 shift-table entries but can
 index entry 255. Cases that could reach that out-of-bounds access are reported
