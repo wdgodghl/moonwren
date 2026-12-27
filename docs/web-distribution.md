@@ -8,7 +8,7 @@ put it in a separately published web distribution.
 The canonical Wren notice is
 [`THIRD_PARTY_LICENSES/Wren-LICENSE.txt`](../THIRD_PARTY_LICENSES/Wren-LICENSE.txt),
 copied from Wren tag `0.4.0`. The MoonBit core license and complete notices are
-copied from the pinned `1.0.0-rc1+3c0520448` core distribution. They also retain
+copied from the pinned `1.0.0-rc3+59b6157b9` core distribution. They also retain
 that library's upstream notices.
 
 ## Assembly

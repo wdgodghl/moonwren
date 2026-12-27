@@ -306,8 +306,22 @@ test "mixed valid and invalid String bytes share complete operations" {
     "System.print(mixed.indexOf(\"é\"))\n" +
     "System.print(mixed.replace(invalid, \"?\").bytes.toList)\n"
   expect_core_output(source, [
-    "3", "[65, 255, 195, 169]", "[65, -1, 233]", "[255, 195, 169]", "[195, 169, 255]",
+    "3", "[65, 255, 195, 169]", "[65, -1, 233]", "[195, 169, 0]", "[195, 169, 0]",
     "true", "2", "[65, 63, 195, 169]",
+  ])
+}
+
+///|
+test "malformed ranges retain declared widths and pack valid characters first" {
+  let source =
+    #|var bad = String.fromByte(192)
+    #|var mixed = bad + "A" + String.fromByte(240)
+    #|System.print(bad[0..0].bytes.count)
+    #|System.print(mixed[0..-1].bytes.toList)
+    #|System.print(mixed[-1..0].bytes.toList)
+    #|System.print(mixed.bytes.toList)
+  expect_core_output(source, [
+    "2", "[65, 0, 0, 0, 0, 0, 0]", "[65, 0, 0, 0, 0, 0, 0]", "[192, 65, 240]",
   ])
 }
 

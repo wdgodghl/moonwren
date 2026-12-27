@@ -35,8 +35,12 @@ if (-not $changelog.Contains("## $version -")) {
 }
 
 $minimumText = Require-Match $readme 'requires MoonBit `(?<value>\d+\.\d+\.\d+(?:-rc\d+)?)` or newer' "minimum MoonBit version"
-$minimum = [version](($minimumText -split '-', 2)[0])
-$requiredFloor = [version]"1.0.0"
+function ConvertTo-CompilerVersion([string]$Text) {
+  # Treat rc10 as a later release candidate than rc3.
+  [semver]($Text -creplace '-rc([0-9]+)(?=\+|$)', '-rc.$1')
+}
+$minimum = ConvertTo-CompilerVersion $minimumText
+$requiredFloor = ConvertTo-CompilerVersion "1.0.0-rc3"
 if ($minimum -lt $requiredFloor) {
   throw "Documented MoonBit floor $minimum is below required floor $requiredFloor."
 }
@@ -50,7 +54,7 @@ if ($pins.Count -ne 1) {
   throw "All workflows must use one exact MoonBit toolchain pin; found: $($pins -join ', ')."
 }
 $pin = $pins[0]
-$pinVersion = [version](($pin -split '[-+]', 2)[0])
+$pinVersion = ConvertTo-CompilerVersion $pin
 if ($pinVersion -lt $minimum) {
   throw "CI toolchain $pin is below documented minimum $minimum."
 }
@@ -64,11 +68,7 @@ if ($LASTEXITCODE -ne 0 -or $compilerOutput -notmatch 'v(?<value>\d+\.\d+\.\d+(?
   throw "Could not read installed moonc version: $compilerOutput"
 }
 $installedText = $Matches["value"]
-$installed = [version](($installedText -split '-', 2)[0])
-if ($installed -eq $requiredFloor -and $installedText.Contains('-') -and
-    $installedText -notmatch '^1\.0\.0-rc[1-9][0-9]*$') {
-  throw "Installed compiler $installedText is below 1.0.0-rc1."
-}
+$installed = ConvertTo-CompilerVersion $installedText
 if ($installed -lt $minimum) {
   throw "Installed moonc $installed is below documented minimum $minimum."
 }

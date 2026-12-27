@@ -25,8 +25,8 @@ jobs:
           submodules: recursive
       - uses: hustcer/setup-moonbit@v1
         with:
-          version: 1.0.0-rc1+3c0520448
-          core-version: 1.0.0-rc1+3c0520448
+          version: 1.0.0-rc3+59b6157b9
+          core-version: 1.0.0-rc3+59b6157b9
       - name: Resolve dependencies
         run: moon update
       - name: Check formatting
@@ -135,14 +135,14 @@ jobs:
           if-no-files-found: warn
 
   compiler-requirement:
-    name: Compiler requirement (MoonBit 1.0.0-rc1+)
+    name: Compiler requirement (MoonBit 1.0.0-rc3+)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: hustcer/setup-moonbit@v1
         with:
-          version: 1.0.0-rc1+3c0520448
-          core-version: 1.0.0-rc1+3c0520448
+          version: 1.0.0-rc3+59b6157b9
+          core-version: 1.0.0-rc3+59b6157b9
       - run: moon update
       - name: Verify declared compiler floor
         shell: pwsh
@@ -176,8 +176,8 @@ jobs:
           $shimDirectory | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
       - uses: hustcer/setup-moonbit@v1
         with:
-          version: 1.0.0-rc1+3c0520448
-          core-version: 1.0.0-rc1+3c0520448
+          version: 1.0.0-rc3+59b6157b9
+          core-version: 1.0.0-rc3+59b6157b9
       - run: moon update
       - run: moon check --target native --deny-warn
       - run: moon build --target native

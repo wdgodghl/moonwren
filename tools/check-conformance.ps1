@@ -8,13 +8,13 @@ $cases = Get-ChildItem -LiteralPath $suite -Filter "*.wren" | Sort-Object Name
 
 foreach ($case in $cases) {
   $expectedPath = [System.IO.Path]::ChangeExtension($case.FullName, ".out")
-  $expected = (Get-Content -LiteralPath $expectedPath -Raw).TrimEnd("`r", "`n")
+  $expected = [IO.File]::ReadAllLines($expectedPath)
   $actualLines = & moon run cmd/main -- $case.FullName
   if ($LASTEXITCODE -ne 0) {
     throw "MoonWren failed while running $($case.Name)"
   }
-  $actual = ($actualLines -join "`n").TrimEnd("`r", "`n")
-  if ($actual -ne $expected) {
+  $actual = @($actualLines)
+  if (-not [Linq.Enumerable]::SequenceEqual([string[]]$actual, [string[]]$expected, [StringComparer]::Ordinal)) {
     throw "Conformance mismatch in $($case.Name)`nEXPECTED:`n$expected`nACTUAL:`n$actual"
   }
   Write-Host "PASS $($case.Name)"

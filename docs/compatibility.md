@@ -92,7 +92,7 @@ and `String.fromByte` preserves every value through 255. Iteration still emits
 complete code points. Byte-based range slicing includes valid code points whose
 leading byte lies in the range. Orphan continuation bytes are skipped during
 iteration and range slicing. Where the upstream range implementation observes
-unwritten heap bytes, MoonWren retains unmatched non-continuation bytes safely;
+unwritten heap bytes, MoonWren retains the declared length and zeroes the tail;
 see the allocator-probe accounting in
 [`compatibility-audit.md`](compatibility-audit.md). Normal
 and byte-assembled strings compare and combine using the stored bytes.

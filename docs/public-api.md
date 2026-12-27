@@ -6,6 +6,9 @@ generated root-package interface is guarded by `api/public-api.sha256`; a
 change requires review, documentation, a changelog entry, and an intentional
 baseline update.
 
+Version 0.10.6 updates the snapshot for the rc3 generator's first-line
+comment. The rest of the interface matches the rc1 output byte for byte.
+
 The 0.10.0 toolchain migration changes generated trait annotations to rc1's
 `#derive` syntax. Public function signatures and data fields are unchanged.
 

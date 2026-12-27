@@ -69,8 +69,8 @@ change, not routine dependency maintenance.
 ## Release checklist
 
 - working tree contains only intended changes;
-- compiler is at least 1.0.0-rc1 and matches the CI pin used for verification;
-- CI rejects a declared or installed compiler below 1.0.0-rc1 and runs the full
+- compiler is at least 1.0.0-rc3 and matches the CI pin used for verification;
+- CI rejects a declared or installed compiler below 1.0.0-rc3 and runs the full
   suite with the reproducibly pinned release toolchain;
 - the full local gate and GitHub CI pass;
 - package version, SDK version, README install command, and changelog agree;

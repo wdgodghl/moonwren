@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 0.10.6 - 2026-12-27
+
+- preserve Wren's range length and packed character positions for malformed
+  text, initializing unwritten trailing bytes to zero
+
+- require MoonBit 1.0.0-rc3 and pin compiler and core across workflows
+- refresh the generated API snapshot for the new header comment only
+- distribute updated MoonBit core notices with the compiled SDK and website
+- separate runtime state, dispatch, collection, Fiber and GC code while retaining core coverage accounting
+- compare Wren fixture output line by line with ordinal equality, including trailing blank lines
+
 ## 0.10.5 - 2026-12-11
 
 - read a mapped sequence's underlying iteratorValue anew for every requested

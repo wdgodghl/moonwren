@@ -102,15 +102,24 @@ __LAZY_SOURCE__
     }
     @moonwren.ProgramFailed(issues, _) => abort(issues[0].message)
   }
+  let stack_source =
+__STACK_SOURCE__
+  match @moonwren.run(stack_source) {
+    @moonwren.ProgramCompleted(_, output) => {
+      if output != __STACK_EXPECTED__ { abort("stack and byte range regression") }
+    }
+    @moonwren.ProgramFailed(issues, _) => abort(issues[0].message)
+  }
   println("lazy: source reads preserved")
 }
 '@
-    $lazyFixture = Join-Path $projectRoot "conformance/wren-0.4.0/lazy-source-read-effects.wren"
-    $lazySource = [IO.File]::ReadAllText($lazyFixture).Replace("`r`n", "`n").TrimEnd("`n")
-    $lazyLines = ($lazySource.Split("`n") | ForEach-Object { "    #|$_" }) -join "`n"
-    $lazyOutput = [IO.File]::ReadAllText([IO.Path]::ChangeExtension($lazyFixture, ".out")).Replace("`r`n", "`n").TrimEnd("`n")
-    $lazyExpected = ConvertTo-Json -InputObject @($lazyOutput.Split("`n")) -Compress
-    $program = $program.Replace("__LAZY_SOURCE__", $lazyLines).Replace("__LAZY_EXPECTED__", $lazyExpected)
+    foreach ($fixture in @("lazy-source-read-effects", "stack-range")) {
+      $key = if ($fixture -eq "stack-range") { "STACK" } else { "LAZY" }
+      $base = Join-Path $projectRoot "conformance/wren-0.4.0/$fixture"
+      $lines = ([IO.File]::ReadAllLines("$base.wren") | ForEach-Object { "    #|$_" }) -join "`n"
+      $expectedLines = ConvertTo-Json -InputObject ([IO.File]::ReadAllLines("$base.out")) -Compress
+      $program = $program.Replace("__${key}_SOURCE__", $lines).Replace("__${key}_EXPECTED__", $expectedLines)
+    }
     [IO.File]::WriteAllText((Join-Path $consumer "cmd/main/moon.pkg"), $packageManifest, [Text.UTF8Encoding]::new($false))
     [IO.File]::WriteAllText((Join-Path $consumer "cmd/main/main.mbt"), $program, [Text.UTF8Encoding]::new($false))
 

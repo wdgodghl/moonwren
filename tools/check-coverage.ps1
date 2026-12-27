@@ -28,6 +28,16 @@ try {
 
   $coreFiles = @(
     "lexer.mbt", "parser.mbt", "resolver.mbt", "evaluator.mbt",
+    "runtime_context.mbt",
+    "method_binding.mbt",
+    "collection_methods.mbt",
+    "fiber_iterator.mbt",
+    "fiber_callbacks.mbt",
+    "fiber_expression.mbt",
+    "fiber_execution.mbt",
+    "sequence_methods.mbt",
+    "core_dispatch.mbt",
+    "runtime_gc.mbt",
     "interpreter.mbt", "foreign.mbt", "async_task.mbt",
     "hot_reload.mbt", "embedding_api.mbt"
   )

@@ -42,7 +42,10 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-File random/random.mbt is adapted from Golang's [`math/rand/v2`](https://pkg.go.dev/math/rand/v2) package.
+Files `random/random.mbt`, `random/pcg.mbt`, and `random/pcg_test.mbt` are
+adapted from Golang's [`math/rand/v2`](https://pkg.go.dev/math/rand/v2) package
+(including `src/math/rand/v2/pcg.go` and `src/math/rand/v2/pcg_test.go`,
+Copyright 2023 The Go Authors. All rights reserved.).
 
 Files `internal/strconv/strconv_eisel_lemire.mbt` and
 `internal/strconv/strconv_eisel_lemire_table.mbt` are adapted from Go 1.26.2's
@@ -52,6 +55,55 @@ Files `bigint/arith_wide.mbt` and `bigint/bigint_wide.mbt` are adapted from
 Go's `math/big` package, specifically `src/math/big/arith.go`,
 `src/math/big/nat.go`, `src/math/big/natmul.go`, and
 `src/math/big/natdiv.go`.
+
+Files `hash/crc64/crc64.mbt` and `hash/crc64/crc64_test.mbt` are adapted from
+Go's `hash/crc64` package (`src/hash/crc64/crc64.go` and
+`src/hash/crc64/crc64_test.go`).
+
+Files `hash/fnv/fnv.mbt` and `hash/fnv/fnv_test.mbt` are adapted from
+Go's `hash/fnv` package (`src/hash/fnv/fnv.go` and
+`src/hash/fnv/fnv_test.go`, Copyright 2011 The Go Authors).
+
+Files `hash/maphash/maphash.mbt`, `hash/maphash/maphash_test.mbt`, and
+`hash/maphash/maphash_wbtest.mbt` are adapted from Go's `hash/maphash` and
+`runtime` packages (`src/hash/maphash/maphash.go`,
+`src/hash/maphash/maphash_test.go`, Copyright 2019 The Go Authors;
+`src/hash/maphash/maphash_purego.go`, Copyright 2023 The Go Authors;
+`src/runtime/hash64.go`, Copyright 2014 The Go Authors).
+
+File `encoding/csv/csv_test.mbt` includes test vectors adapted from Go's
+`encoding/csv` package (`src/encoding/csv/reader_test.go` and
+`src/encoding/csv/writer_test.go`, Copyright 2011 The Go Authors).
+
+Files `encoding/html/entity_table_gen.mbt`, `encoding/html/html.mbt`,
+`encoding/html/html_test.mbt`, and `encoding/html/html_bench_test.mbt` are
+adapted from Go's `html` package (`src/html/entity.go`, `src/html/escape.go`,
+Copyright 2010 The Go Authors; `src/html/escape_test.go`, Copyright 2013 The Go
+Authors).
+
+Files `mime/mime_test.mbt` and `mime/mime_wbtest.mbt` include test vectors
+adapted from Go's `mime` package (`src/mime/mediatype_test.go`, Copyright
+2010 The Go Authors), and the `mime` package follows the semantics of Go's
+`mime` package (`src/mime/mediatype.go` and `src/mime/grammar.go`, Copyright
+2010 The Go Authors; `src/mime/encodedword.go`, Copyright 2015 The Go
+Authors).
+
+Files `encoding/pem/pem.mbt`, `encoding/pem/pem_test.mbt`, and
+`encoding/pem/pem_wbtest.mbt` are adapted from Go's `encoding/pem` package
+(`src/encoding/pem/pem.go` and `src/encoding/pem/pem_test.go`, Copyright 2009
+The Go Authors).
+
+Files `math/complex/complex.mbt`, `math/complex/elem.mbt`,
+`math/complex/trig.mbt`, `math/complex/invtrig.mbt`, and
+`math/complex/complex_test.mbt` include algorithms and test vectors adapted from
+Go's `math/cmplx` and `runtime` packages (`src/math/cmplx/*.go` and
+`src/runtime/complex.go`, Copyright 2010 The Go Authors; with complex
+elementary function formulas originally from the Cephes Math Library Release
+2.8, Copyright 1984, 1987, 1989, 1992, 2000 by Stephen L. Moshier, freely
+redistributable without warranty).
+
+File `net/url/url_test.mbt` includes test vectors adapted from Go's `net/url`
+package (`src/net/url/url_test.go`, Copyright 2009 The Go Authors).
 
 License from Golang:
 Copyright 2009 The Go Authors.
@@ -94,12 +146,13 @@ File `float/exp.mbt`, `float/log.mbt`, `double/mod_nonjs.mbt` and `double/scalbn
 - `math/hyperbolic.mbt` is adapted from `src/math/sinh.c`, `src/math/cosh.c`,
 `src/math/tanh.c`, `src/math/asinh.c`, `src/math/acosh.c`, and `src/math/atanh.c`.
 - The scaling in `math/hypot.mbt` is adapted from `src/math/hypot.c`.
+- `builtin/double_fma_soft.mbt` is adapted from `src/math/fma.c`.
 
 `float/log.mbt` and `float/exp.mbt` files are Copyright (c) 2017-2018 Arm Limited and licensed under the MIT
 license.
 
-`math/hypot.mbt` includes code Copyright (c) 2005-2020 Rich Felker, et al.,
-licensed under the MIT license.
+`math/hypot.mbt` and `builtin/double_fma_soft.mbt` include code Copyright (c)
+2005-2020 Rich Felker, et al., licensed under the MIT license.
 
 Here is a copy of MIT license:
 
@@ -155,3 +208,28 @@ HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
 LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
 OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 SUCH DAMAGE.
+
+The Shift-DFA in `async/websocket/utf8_dfa.mbt` is adapted from Orson Peters's
+“A Better UTF-8 Automaton” (https://orlp.net/blog/utf8-dfa/). The MoonBit
+adaptation integrates the DFA with the WebSocket streaming validator.
+
+Zlib license (https://orlp.net/):
+Copyright (c) 2024 Orson Peters
+
+This software is provided 'as-is', without any express or implied warranty. In
+no event will the authors be held liable for any damages arising from the use of
+this software.
+
+Permission is granted to anyone to use this software for any purpose, including
+commercial applications, and to alter it and redistribute it freely, subject to
+the following restrictions:
+
+ 1. The origin of this software must not be misrepresented; you must not claim
+    that you wrote the original software. If you use this software in a product,
+    an acknowledgment in the product documentation would be appreciated but is
+    not required.
+
+ 2. Altered source versions must be plainly marked as such, and must not be
+    misrepresented as being the original software.
+
+ 3. This notice may not be removed or altered from any source distribution.

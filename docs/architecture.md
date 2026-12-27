@@ -43,6 +43,22 @@ rather than ignored.
 
 ## Runtime
 
+The root package keeps private runtime types shared across these files.
+
+| File | Responsibility |
+| --- | --- |
+| `runtime_context.mbt` | Runtime state and value storage |
+| `method_binding.mbt` | Expression primitives, method resolution and foreign calls |
+| `collection_methods.mbt` | String and collection methods and direct iteration |
+| `fiber_iterator.mbt` | Suspended iteration and lazy reads |
+| `fiber_callbacks.mbt` | Callback resumption, reductions and sorting |
+| `fiber_expression.mbt` | Expression continuations and method calls |
+| `fiber_execution.mbt` | Imports, statements and Fiber transfer |
+| `sequence_methods.mbt` | Sequence operations and views |
+| `core_dispatch.mbt` | Map and core class dispatch |
+| `evaluator.mbt` | Public evaluation, output and property dispatch |
+| `runtime_gc.mbt` | Reachability, collection and finalization |
+
 Primitive values, core class objects, collection handles, and iterator handles
 are represented by one tagged value type. An environment is a stack of lexical
 scopes, so lookup and assignment select the nearest visible binding. Method

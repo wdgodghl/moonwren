@@ -79,8 +79,10 @@ Such observations are retained in `.tmp/string-semantics/report.json` under
 `comparedObservations` and `mismatchCount`. They are neither counted as passing
 nor used to exclude an entire language feature. Allocator-dependent output for
 valid UTF-8, or outside the known allocating String operations, fails the gate.
-MoonWren uses initialized storage and preserves unmatched non-continuation
-bytes instead of reproducing an upstream memory disclosure.
+For ranges MoonWren preserves the allocated length and packs decoded characters
+at the front. Unwritten trailing bytes are initialized to zero. The gate checks
+these slices separately against a zero-filled official allocator and reports
+them as `zeroFilledSlices`. Raw storage, byte lookup and equality are unchanged.
 
 The reference search kernel also allocates 255 shift-table entries but can
 index entry 255. Cases that could reach that out-of-bounds access are reported

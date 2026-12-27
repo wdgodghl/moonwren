@@ -89,6 +89,7 @@ var probe = Fn.new { |id, raw, trimRaw, safeSearch|
 let observations = 0;
 const failures = [];
 const allocationDependent = [];
+let zeroFilledSlices = 0;
 const decoder = new TextDecoder("utf-8", { fatal: true });
 function validUtf8(values) {
   try { decoder.decode(new Uint8Array(values)); return true; } catch { return false; }
@@ -115,12 +116,18 @@ for (let offset = 0; offset < cases.length; offset += 40) {
   const filledB = options["--allocator-probes"] === "true"
     ? run(official, [filename, "--allocation-fill", "90"]).trimEnd().split("\n") : expectedLines;
   observations += expectedLines.length;
+  let initialized;
   for (let line = 0; line < Math.max(expectedLines.length, actualLines.length); line++) {
     if (expectedLines[line] !== filledA[line] || expectedLines[line] !== filledB[line]) {
       const label = /^\[(\d+), ([^,]+),/.exec(expectedLines[line] ?? "");
       assert(label && allocatingOperations.has(label[2]) && !validUtf8(cases[Number(label[1])].text),
         `Unexpected allocator-dependent reference observation: ${expectedLines[line]}`);
       allocationDependent.push({ expected: expectedLines[line], filledA: filledA[line], filledB: filledB[line] });
+      if (label[2] === "slice") {
+        initialized ??= run(official, [filename, "--allocation-fill", "0"]).trimEnd().split("\n");
+        assert.equal(actualLines[line], initialized[line], "Range length, packed bytes or initialized tail differ");
+        zeroFilledSlices++;
+      }
       continue;
     }
     if (expectedLines[line] !== actualLines[line]) {
@@ -159,6 +166,7 @@ const report = { status: failures.length ? "mismatch" : "passed", seed, cases: c
   independentByteSearchChecks: unsafeSearchCases.length,
   comparedObservations: observations - allocationDependent.length,
   allocationDependentObservations: allocationDependent.length,
+  zeroFilledSlices,
   allocationDependentSamples: allocationDependent.slice(0, 12),
   mismatchCount: failures.length, operations, samples, failures: failures.slice(0, 200) };
 writeFileSync(reportPath, JSON.stringify(report, null, 2) + "\n");
