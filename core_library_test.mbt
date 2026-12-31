@@ -326,6 +326,26 @@ test "malformed ranges retain declared widths and pack valid characters first" {
 }
 
 ///|
+test "raw 0xff search and replacement have deterministic byte semantics" {
+  let source =
+    #|var raw = String.fromByte(255)
+    #|var text = "A" + raw + raw + "B"
+    #|System.print(text.indexOf("B"))
+    #|System.print(text.contains("Z"))
+    #|System.print(text.indexOf(raw + "B"))
+    #|System.print(text.replace(raw, "X").bytes.toList)
+    #|System.print(text.replace(raw + raw, "X").bytes.toList)
+    #|System.print(("é" + raw + "B").indexOf(raw + "B"))
+    #|System.print(("A" + raw + "B").replace("Z", "X").bytes.toList)
+    #|System.print("AA".replace("A", raw).bytes.toList)
+    #|System.print(text.bytes.toList)
+  expect_core_output(source, [
+    "3", "false", "2", "[65, 88, 88, 66]", "[65, 88, 66]", "2", "[65, 66, 0]", "[255, 255]",
+    "[65, 255, 255, 66]",
+  ])
+}
+
+///|
 test "byte-identical Strings compare and hash as the same Map key" {
   let source = "var left = String.fromByte(255) + \"A\"\n" +
     "var right = String.fromByte(255) + String.fromByte(65)\n" +

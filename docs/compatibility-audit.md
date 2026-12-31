@@ -84,12 +84,35 @@ at the front. Unwritten trailing bytes are initialized to zero. The gate checks
 all allocation-dependent operations separately against a zero-filled official allocator and reports
 them as `zeroFilledObservations`. Raw storage, byte lookup and equality are unchanged.
 
-The reference search kernel also allocates 255 shift-table entries but can
-index entry 255. Cases that could reach that out-of-bounds access are reported
-as `unsafeReferenceSearchCases`, not executed in the reference and not counted
-as reference passes. MoonWren still executes their byte searches and is checked
-independently against raw-byte search results. This does not remove invalid
-bytes or String search from the implementation target.
+## Search and replacement with 0xff
+
+This concerns the single raw byte `String.fromByte(255)`, not the valid UTF-8
+encoding of the character `ÿ`. In the pinned Wren 0.4.0 VM,
+[`wrenStringFind`](https://github.com/wren-lang/wren/blob/4a18fc489f9ea3d253b20dd40f4cdad0d6bb40eb/src/vm/wren_value.c#L902-L960)
+allocates 255 shift entries (indices 0 through 254). A non-final pattern byte
+or the last byte of a mismatched search window can index that table at 255.
+[`String.replace`](https://github.com/wren-lang/wren/blob/4a18fc489f9ea3d253b20dd40f4cdad0d6bb40eb/src/vm/wren_core.wren)
+calls `indexOf` repeatedly and can reach the same path. Affected builds can
+produce different results or fail to terminate. A particular build's output
+or timeout is not a portable expectation. Many searches containing this byte
+finish without accessing the invalid entry.
+
+MoonWren compares bounded byte spans. `indexOf` returns the first matching
+byte offset or -1, and `contains` reports whether a match exists. `replace`
+consumes non-overlapping matches from left to right, appends replacement bytes
+verbatim and uses the range rules above for intervening text. For example,
+replacing both raw 255 bytes in `[65, 255, 255, 66]` with `"X"` yields
+`[65, 88, 88, 66]`. Even a missing pattern causes the remaining text to be
+sliced. Replacing `"Z"` in `[65, 255, 66]` therefore yields `[65, 66, 0]`
+under the initialized range policy. The original string retains its bytes.
+No equivalence is claimed for undefined reference behavior.
+
+The string differential records potentially affected inputs under
+`unsafeReferenceSearchCases`. It skips only the affected search-dependent
+operations in the reference and checks MoonWren's `indexOf` and `contains`
+against independent byte searches. [Four-backend tests](../core_library_test.mbt)
+also check replacement bytes, repeated matches and missing patterns. These
+checks are separate from official reference passes.
 
 ## Sequence.any callback values
 

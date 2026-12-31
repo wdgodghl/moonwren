@@ -227,6 +227,11 @@ System.print(total) // 82
 See [`examples/collections.wren`](examples/collections.wren) for a complete
 example including nested collections and removal.
 
+Some searches and replacements involving raw byte `0xff` can access an
+out-of-bounds table entry in Wren 0.4.0. MoonWren uses bounded byte matching.
+For the expected results and limits of reference comparisons, see the
+[compatibility notes](docs/compatibility-audit.md#search-and-replacement-with-0xff).
+
 Strings use Wren's UTF-8 byte-offset rules, including range slicing and
 operations that preserve invalid bytes created by `String.fromByte`. The
 checked-in Wren 0.4.0 differential suite locks these behaviors down. Core methods
